@@ -219,12 +219,26 @@ class Store {
         // Guardar snapshot de respaldo automático diario
         this.saveAutoDailySnapshot();
 
-        // Respaldo en la nube al iniciar si está configurada
+        // Sincronización inteligente en la nube al iniciar si está configurada
         setTimeout(() => {
             if (this.getConfig().firebaseUrl) {
-                this.syncCloudBackup();
+                this.initCloudSync();
             }
-        }, 1500);
+        }, 800);
+
+        // Sincronizar periódicamente y al volver a la pestaña
+        if (typeof window !== 'undefined') {
+            window.addEventListener('focus', () => {
+                if (this.getConfig().firebaseUrl) {
+                    this.initCloudSync();
+                }
+            });
+            setInterval(() => {
+                if (this.getConfig().firebaseUrl && document.visibilityState === 'visible') {
+                    this.initCloudSync();
+                }
+            }, 25000);
+        }
     }
 
     loadData() {
@@ -290,6 +304,7 @@ class Store {
         try {
             const toSave = customData || this.data;
             if (!toSave) return false;
+            toSave.updatedAt = new Date().toISOString();
             localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
             if (this.listeners) this.notify();
 
@@ -337,6 +352,57 @@ class Store {
     // ==========================================
     // RESPALDO CONTINUO EN LA NUBE (FIREBASE REST)
     // ==========================================
+    async initCloudSync() {
+        const cfg = this.getConfig();
+        const firebaseUrl = (cfg.firebaseUrl || '').trim();
+        if (!firebaseUrl) {
+            this.setCloudStatus('local', 'Modo local seguro');
+            return;
+        }
+
+        let endpoint = firebaseUrl.replace(/\/+$/, '');
+        if (!endpoint.endsWith('.json')) {
+            endpoint += '/almacen_los_romero.json';
+        }
+
+        try {
+            this.setCloudStatus('syncing', 'Sincronizando con la nube...');
+            const res = await fetch(endpoint);
+            if (res.ok) {
+                const cloudJson = await res.json();
+                if (cloudJson && cloudJson.data) {
+                    const cloudTime = new Date(cloudJson.updatedAt || 0).getTime();
+                    const localTime = new Date(this.data.updatedAt || 0).getTime();
+
+                    // Si la nube tiene datos más recientes (o este dispositivo está limpio)
+                    const isLocalClean = !this.data.sales || this.data.sales.length === 0;
+                    if (cloudTime > localTime || (isLocalClean && (cloudJson.data.sales?.length > 0 || cloudJson.data.products?.length > (this.data.products?.length || 0)))) {
+                        console.log('Descargando datos más recientes desde la nube...');
+                        this.data = cloudJson.data;
+                        if (!this.data.config) this.data.config = {};
+                        this.data.config.firebaseUrl = firebaseUrl;
+                        localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
+                        this.notify();
+                        window.posController?.render();
+                        window.inventoryController?.render();
+                        window.balancesController?.render();
+                    } else if (localTime > cloudTime) {
+                        // Si este equipo tiene datos más nuevos, subirlos a la nube
+                        await this.syncCloudBackup();
+                    }
+                } else if (!cloudJson || Object.keys(cloudJson).length === 0) {
+                    // La nube está recién creada / vacía, subir el catálogo actual
+                    await this.syncCloudBackup();
+                }
+                const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                this.setCloudStatus('synced', `Nube activa (${now})`);
+            }
+        } catch (err) {
+            console.warn('Error en sincronización inicial de nube:', err);
+            this.setCloudStatus('offline', 'Modo local (sin internet)');
+        }
+    }
+
     async syncCloudBackup(dataToSync = null) {
         const cfg = this.getConfig();
         const firebaseUrl = (cfg.firebaseUrl || '').trim();
@@ -353,11 +419,13 @@ class Store {
         try {
             this.setCloudStatus('syncing', 'Sincronizando...');
             const payload = dataToSync || this.data;
+            if (!payload.updatedAt) payload.updatedAt = new Date().toISOString();
+
             const res = await fetch(endpoint, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    updatedAt: new Date().toISOString(),
+                    updatedAt: payload.updatedAt,
                     kioskName: cfg.kioskName || 'Almacén Los Romero',
                     data: payload
                 })
