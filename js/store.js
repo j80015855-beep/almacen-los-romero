@@ -32,7 +32,7 @@ const SEED_DATA = {
         lowStockAlert: true,
         soundEnabled: true,
         autoDownloadOnClose: false,
-        firebaseUrl: '',
+        firebaseUrl: 'https://almacen-los-romero-325ea-default-rtdb.firebaseio.com/',
         logoUrl: (typeof window !== 'undefined' && window.ALMACEN_LOGO) ? window.ALMACEN_LOGO : 'assets/logo.jpg'
     },
     users: [
@@ -269,6 +269,7 @@ class Store {
             }
             if (!parsed.config.logoUrl) parsed.config.logoUrl = 'assets/logo.jpg';
             if (parsed.config.autoDownloadOnClose === undefined) parsed.config.autoDownloadOnClose = false;
+            parsed.config.firebaseUrl = 'https://almacen-los-romero-325ea-default-rtdb.firebaseio.com/';
 
             if (!parsed.users || parsed.users.length === 0) {
                 parsed.users = JSON.parse(JSON.stringify(SEED_DATA.users));

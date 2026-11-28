@@ -196,7 +196,7 @@ class UsersController {
         if (this.ownerTicketMsg) this.ownerTicketMsg.value = config.ticketMessage || '¡Gracias por su compra en Almacén Los Romero!';
         if (this.ownerSoundToggle) this.ownerSoundToggle.checked = config.soundEnabled !== false;
         if (this.ownerAutoDownload) this.ownerAutoDownload.checked = config.autoDownloadOnClose === true;
-        if (this.ownerFirebaseUrl) this.ownerFirebaseUrl.value = config.firebaseUrl || '';
+        if (this.ownerFirebaseUrl) this.ownerFirebaseUrl.value = config.firebaseUrl || 'https://almacen-los-romero-325ea-default-rtdb.firebaseio.com/';
 
         this.renderAutoBackups();
     }
