@@ -143,10 +143,10 @@ const Utils = {
         }, duration);
     },
 
-    // Generador de ticket térmico imprimible para clientes
+    // Generador de ticket térmico imprimible para clientes (Optimizado para impresoras térmicas de 80mm)
     printSaleTicket(sale) {
         const config = window.appStore.getConfig();
-        const win = window.open('', '_blank', 'width=380,height=600');
+        const win = window.open('', '_blank', 'width=420,height=680');
         if (!win) {
             alert('Por favor permita las ventanas emergentes para imprimir comprobantes.');
             return;
@@ -158,8 +158,13 @@ const Utils = {
 
         const itemsHtml = sale.items.map(it => `
             <tr>
-                <td style="text-align: left; padding: 3px 0;">${it.quantity}x ${it.name}</td>
-                <td style="text-align: right; padding: 3px 0;">${Utils.formatCurrency(it.subtotal)}</td>
+                <td style="text-align: left; padding: 3px 0; vertical-align: top;">
+                    <div style="font-weight: bold;">${it.quantity}x ${it.name}</div>
+                    <div style="font-size: 11px; color: #555;">PU: ${Utils.formatCurrency(it.unitPrice)}</div>
+                </td>
+                <td style="text-align: right; padding: 3px 0; vertical-align: top; font-weight: bold;">
+                    ${Utils.formatCurrency(it.subtotal)}
+                </td>
             </tr>
         `).join('');
 
@@ -168,46 +173,56 @@ const Utils = {
         <html>
         <head>
             <meta charset="utf-8">
-            <title>Ticket #${sale.id.slice(-6)}</title>
+            <title>Ticket #${sale.id.slice(-6)} - 80mm</title>
             <style>
+                @page {
+                    size: 80mm auto;
+                    margin: 0;
+                }
+                * {
+                    box-sizing: border-box;
+                }
                 body {
                     font-family: 'Courier New', Courier, monospace;
                     font-size: 13px;
-                    line-height: 1.3;
-                    margin: 0;
-                    padding: 15px;
+                    line-height: 1.25;
+                    margin: 0 auto;
+                    padding: 8px 10px;
                     color: #000;
-                    width: 280px;
+                    width: 72mm;
+                    max-width: 72mm;
+                    background: #fff;
                 }
                 .text-center { text-align: center; }
                 .text-right { text-align: right; }
                 .bold { font-weight: bold; }
-                .divider { border-top: 1px dashed #000; margin: 8px 0; }
+                .divider { border-top: 1px dashed #000; margin: 6px 0; }
+                .divider-solid { border-top: 1px solid #000; margin: 6px 0; }
                 table { width: 100%; border-collapse: collapse; font-size: 12px; }
                 @media print {
-                    @page { margin: 0; }
-                    body { padding: 10px; width: 100%; }
+                    @page { size: 80mm auto; margin: 0; }
+                    html, body { width: 72mm; margin: 0 auto; padding: 4px; }
                 }
             </style>
         </head>
         <body>
             <div class="text-center">
-                <div class="bold" style="font-size: 16px;">${config.kioskName}</div>
-                <div>${config.address || ''}</div>
-                <div>Tel: ${config.phone || '-'}</div>
+                <div class="bold" style="font-size: 17px; letter-spacing: 0.5px;">${config.kioskName}</div>
+                ${config.address ? `<div style="font-size: 12px;">${config.address}</div>` : ''}
+                ${config.phone ? `<div style="font-size: 12px;">Tel: ${config.phone}</div>` : ''}
                 <div class="divider"></div>
-                <div>COMPROBANTE DE VENTA</div>
-                <div>Ticket: <strong>#${sale.id.slice(-6).toUpperCase()}</strong></div>
-                <div>Fecha: ${Utils.formatDateTime(sale.date)}</div>
-                <div>Atendió: ${sale.userName || 'Caja'}</div>
+                <div class="bold" style="font-size: 13px;">COMPROBANTE DE COMPRA</div>
+                <div style="font-size: 13px;">Ticket: <strong>#${sale.id.slice(-6).toUpperCase()}</strong></div>
+                <div style="font-size: 11px;">Fecha: ${Utils.formatDateTime(sale.date)}</div>
+                <div style="font-size: 11px;">Atendió: ${sale.userName || 'Caja'}</div>
                 <div class="divider"></div>
             </div>
 
             <table>
                 <thead>
-                    <tr style="border-bottom: 1px solid #000;">
-                        <th style="text-align: left; padding-bottom: 4px;">Detalle</th>
-                        <th style="text-align: right; padding-bottom: 4px;">Total</th>
+                    <tr style="border-bottom: 1px solid #000; font-size: 11px;">
+                        <th style="text-align: left; padding-bottom: 3px;">DESCRIPCIÓN</th>
+                        <th style="text-align: right; padding-bottom: 3px;">TOTAL</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -218,41 +233,44 @@ const Utils = {
             <div class="divider"></div>
 
             <table>
-                <tr class="bold" style="font-size: 15px;">
-                    <td>TOTAL:</td>
-                    <td class="text-right">${Utils.formatCurrency(sale.total)}</td>
+                <tr class="bold" style="font-size: 16px;">
+                    <td style="padding: 2px 0;">TOTAL:</td>
+                    <td class="text-right" style="padding: 2px 0;">${Utils.formatCurrency(sale.total)}</td>
                 </tr>
                 <tr>
-                    <td>Forma de Pago:</td>
-                    <td class="text-right bold">${paymentLabel}</td>
+                    <td style="padding: 2px 0;">Medio de Pago:</td>
+                    <td class="text-right bold" style="padding: 2px 0;">${paymentLabel}</td>
                 </tr>
                 ${sale.paymentMethod === 'efectivo' && sale.cashReceived > 0 ? `
                 <tr>
-                    <td>Abona con:</td>
-                    <td class="text-right">${Utils.formatCurrency(sale.cashReceived)}</td>
+                    <td style="padding: 2px 0;">Abonó con:</td>
+                    <td class="text-right" style="padding: 2px 0;">${Utils.formatCurrency(sale.cashReceived)}</td>
                 </tr>
                 <tr>
-                    <td>Su Vuelto:</td>
-                    <td class="text-right bold">${Utils.formatCurrency(sale.changeGiven)}</td>
+                    <td style="padding: 2px 0;">Su Vuelto:</td>
+                    <td class="text-right bold" style="padding: 2px 0;">${Utils.formatCurrency(sale.changeGiven)}</td>
                 </tr>
                 ` : ''}
                 ${sale.paymentMethod === 'mercadopago' && sale.mpReference ? `
                 <tr>
-                    <td>Ref. Operación:</td>
-                    <td class="text-right">${sale.mpReference}</td>
+                    <td style="padding: 2px 0;">Ref. Transferencia:</td>
+                    <td class="text-right" style="padding: 2px 0;">${sale.mpReference}</td>
                 </tr>
                 ` : ''}
             </table>
 
             <div class="divider"></div>
-            <div class="text-center" style="margin-top: 10px; font-size: 11px;">
-                ${config.ticketMessage || '¡Gracias por su visita!'}
+            <div class="text-center" style="margin-top: 8px; font-size: 11px; font-weight: bold;">
+                ${config.ticketMessage || '¡Gracias por su compra en Almacén Los Romero! Vuelva pronto.'}
             </div>
+
+            <!-- Margen de salida para corte limpio en guillotina térmica -->
+            <div style="height: 35px;"></div>
 
             <script>
                 window.onload = function() {
                     window.print();
-                    setTimeout(function() { window.close(); }, 500);
+                    setTimeout(function() { window.close(); }, 600);
                 };
             </script>
         </body>
@@ -264,11 +282,11 @@ const Utils = {
         win.document.close();
     },
 
-    // Generador de ticket de cierre de caja por turno
+    // Generador de ticket de cierre de caja por turno (Optimizado para 80mm)
     printShiftClosingTicket(shiftSummary) {
         const config = window.appStore.getConfig();
         const shift = shiftSummary.shift;
-        const win = window.open('', '_blank', 'width=400,height=700');
+        const win = window.open('', '_blank', 'width=420,height=750');
         if (!win) {
             alert('Por favor permita las ventanas emergentes para imprimir el cierre.');
             return;
@@ -280,12 +298,20 @@ const Utils = {
         if (diff < 0) diffLabel = `FALTANTE: ${Utils.formatCurrency(diff)}`;
 
         const expensesHtml = shiftSummary.expenses.length > 0 ? 
-            shiftSummary.expenses.map(e => `
+            shiftSummary.expenses.map(e => {
+                const isTransf = (e.paymentSource === 'transferencia');
+                return `
                 <tr>
-                    <td>${Utils.formatTime(e.date)} - ${e.description || e.category}</td>
-                    <td class="text-right">-${Utils.formatCurrency(e.amount)}</td>
+                    <td style="text-align: left; padding: 2px 0;">
+                        ${Utils.formatTime(e.date)} ${e.description || e.category}
+                        <span style="font-size: 10px;">(${isTransf ? 'Transf.' : 'Efectivo'})</span>
+                    </td>
+                    <td class="text-right" style="padding: 2px 0; font-weight: bold;">
+                        -${Utils.formatCurrency(e.amount)}
+                    </td>
                 </tr>
-            `).join('') :
+                `;
+            }).join('') :
             '<tr><td colspan="2" style="text-align: center; color: #666;">(Sin gastos en el turno)</td></tr>';
 
         const html = `
@@ -293,26 +319,34 @@ const Utils = {
         <html>
         <head>
             <meta charset="utf-8">
-            <title>Cierre de Turno #${shift.id.slice(-6)}</title>
+            <title>Cierre de Turno #${shift.id.slice(-6)} - 80mm</title>
             <style>
+                @page {
+                    size: 80mm auto;
+                    margin: 0;
+                }
+                * {
+                    box-sizing: border-box;
+                }
                 body {
                     font-family: 'Courier New', Courier, monospace;
-                    font-size: 13px;
-                    line-height: 1.3;
-                    margin: 0;
-                    padding: 15px;
+                    font-size: 12px;
+                    line-height: 1.25;
+                    margin: 0 auto;
+                    padding: 8px 10px;
                     color: #000;
-                    width: 320px;
+                    width: 72mm;
+                    max-width: 72mm;
+                    background: #fff;
                 }
                 .text-center { text-align: center; }
                 .text-right { text-align: right; }
                 .bold { font-weight: bold; }
-                .divider { border-top: 1px dashed #000; margin: 8px 0; }
-                table { width: 100%; border-collapse: collapse; font-size: 12px; margin: 4px 0; }
-                .badge { padding: 3px 6px; border: 1px solid #000; font-weight: bold; display: inline-block; }
+                .divider { border-top: 1px dashed #000; margin: 6px 0; }
+                table { width: 100%; border-collapse: collapse; font-size: 11px; margin: 3px 0; }
                 @media print {
-                    @page { margin: 0; }
-                    body { padding: 10px; width: 100%; }
+                    @page { size: 80mm auto; margin: 0; }
+                    html, body { width: 72mm; margin: 0 auto; padding: 4px; }
                 }
             </style>
         </head>
@@ -320,7 +354,7 @@ const Utils = {
             <div class="text-center">
                 <div class="bold" style="font-size: 16px;">${config.kioskName}</div>
                 <div class="divider"></div>
-                <div class="bold" style="font-size: 14px;">ACTA DE CIERRE DE TURNO</div>
+                <div class="bold" style="font-size: 13px;">ACTA DE CIERRE DE CAJA</div>
                 <div>Turno ID: <strong>#${shift.id.slice(-6).toUpperCase()}</strong></div>
                 <div>Responsable: <strong>${shift.userName}</strong></div>
                 <div>Apertura: ${Utils.formatDateTime(shift.openedAt)}</div>
@@ -338,11 +372,11 @@ const Utils = {
                     <td class="text-right bold">${Utils.formatCurrency(shift.closingData.totalCashSales)}</td>
                 </tr>
                 <tr>
-                    <td>(-) Gastos de Salida (Efectivo):</td>
-                    <td class="text-right bold text-danger">-${Utils.formatCurrency(shift.closingData.totalExpensesCash)}</td>
+                    <td>(-) Gastos en EFECTIVO (Caja):</td>
+                    <td class="text-right bold">-${Utils.formatCurrency(shift.closingData.totalExpensesCash || 0)}</td>
                 </tr>
                 <tr style="border-top: 1px solid #000; font-size: 13px;">
-                    <td class="bold">(=) EFECTIVO TEÓRICO EN CAJA:</td>
+                    <td class="bold">(=) EFECTIVO TEÓRICO:</td>
                     <td class="text-right bold">${Utils.formatCurrency(shift.closingData.expectedCash)}</td>
                 </tr>
             </table>
@@ -350,7 +384,7 @@ const Utils = {
             <div class="divider"></div>
 
             <table>
-                <tr style="font-size: 14px;">
+                <tr style="font-size: 13px;">
                     <td class="bold">EFECTIVO REAL CONTADO:</td>
                     <td class="text-right bold">${Utils.formatCurrency(shift.closingData.actualCash)}</td>
                 </tr>
@@ -362,27 +396,30 @@ const Utils = {
 
             <div class="divider"></div>
 
-            <div class="bold">DIGITAL / MERCADO PAGO:</div>
+            <div class="bold">DIGITAL / TRANSFERENCIAS:</div>
             <table>
                 <tr>
-                    <td>Ventas registradas por Mercado Pago:</td>
+                    <td>Ventas por Mercado Pago:</td>
                     <td class="text-right bold">${Utils.formatCurrency(shift.closingData.totalMPSales)}</td>
                 </tr>
-                <tr style="font-size: 11px; color: #555;">
-                    <td colspan="2">* El dinero ingresó directamente a la cuenta digital.</td>
+                ${shift.closingData.totalExpensesTransfer ? `
+                <tr>
+                    <td>Gastos pagados por Transf.:</td>
+                    <td class="text-right bold">-${Utils.formatCurrency(shift.closingData.totalExpensesTransfer)}</td>
                 </tr>
+                ` : ''}
             </table>
 
             <div class="divider"></div>
 
-            <div class="bold">RESUMEN GENERAL:</div>
+            <div class="bold">TOTALES DEL TURNO:</div>
             <table>
                 <tr>
-                    <td>Total Operaciones de Venta:</td>
+                    <td>Operaciones de Venta:</td>
                     <td class="text-right">${shift.closingData.salesCount}</td>
                 </tr>
-                <tr class="bold">
-                    <td>TOTAL GENERAL VENDIDO:</td>
+                <tr class="bold" style="font-size: 13px;">
+                    <td>TOTAL VENDIDO:</td>
                     <td class="text-right">${Utils.formatCurrency(shift.closingData.totalSales)}</td>
                 </tr>
             </table>
@@ -395,20 +432,23 @@ const Utils = {
 
             ${shift.notes ? `
             <div class="divider"></div>
-            <div><strong>Observaciones del empleado:</strong></div>
-            <div style="font-style: italic; margin-top: 4px;">"${shift.notes}"</div>
+            <div><strong>Observaciones:</strong></div>
+            <div style="font-style: italic; margin-top: 3px;">"${shift.notes}"</div>
             ` : ''}
 
-            <div class="divider" style="margin-top: 25px;"></div>
-            <div style="margin-top: 40px; text-align: center;">
+            <div class="divider" style="margin-top: 20px;"></div>
+            <div style="margin-top: 30px; text-align: center; font-size: 11px;">
                 ______________________________<br>
-                Firma Empleado: ${shift.userName}
+                Firma: ${shift.userName}
             </div>
+
+            <!-- Margen de salida para corte térmico -->
+            <div style="height: 40px;"></div>
 
             <script>
                 window.onload = function() {
                     window.print();
-                    setTimeout(function() { window.close(); }, 500);
+                    setTimeout(function() { window.close(); }, 600);
                 };
             </script>
         </body>

@@ -118,7 +118,7 @@
 
             <div class="mt-4 pt-4 border-t border-slate-100 text-center text-xs text-slate-400">
                 <span>Seleccione su usuario e ingrese su PIN de acceso</span>
-                <div class="text-[11px] text-slate-400 font-semibold tracking-wider pt-2">software creado por <span class="font-bold text-slate-600">SKYNET</span>, VERSIÓN <span class="text-blue-600 font-bold">4.6.7</span></div>
+                <div class="text-[11px] text-slate-400 font-semibold tracking-wider pt-2">software creado por <span class="font-bold text-slate-600">SKYNET</span>, VERSIÓN <span class="text-blue-600 font-bold">4.6.8</span></div>
             </div>
         </div>
     </div>
@@ -600,7 +600,8 @@
                                 <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                                     <th class="py-3 px-4">Fecha/Hora</th>
                                     <th class="py-3 px-4">Registrado por</th>
-                                    <th class="py-3 px-4">Concepto / Proveedor</th>
+                                    <th class="py-3 px-4">Concepto / Motivo</th>
+                                    <th class="py-3 px-4">Medio de Pago</th>
                                     <th class="py-3 px-4 text-right">Monto</th>
                                     <th class="py-3 px-4 text-right">Acción</th>
                                 </tr>
@@ -845,7 +846,7 @@
 
         <!-- PIE DE PÁGINA (FOOTER) -->
         <footer class="mt-auto py-4 border-t border-slate-200 bg-white text-center text-xs text-slate-400 font-semibold tracking-wider">
-            software creado por <span class="font-bold text-slate-600">SKYNET</span>, VERSIÓN <span class="text-blue-600 font-bold">4.6.7</span>
+            software creado por <span class="font-bold text-slate-600">SKYNET</span>, VERSIÓN <span class="text-blue-600 font-bold">4.6.8</span>
         </footer>
     </div>
 
@@ -1050,11 +1051,31 @@
 
             <form id="form-expense" class="space-y-4">
                 <div>
-                    <label for="expense-amount" class="block text-xs font-bold text-slate-500 uppercase mb-1">Importe que se retira ($) *</label>
+                    <label for="expense-amount" class="block text-xs font-bold text-slate-500 uppercase mb-1">Importe del Gasto ($) *</label>
                     <div class="relative">
                         <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center font-bold text-slate-400">$</span>
                         <input type="number" step="any" id="expense-amount" required placeholder="0"
                             class="w-full pl-8 pr-4 py-2.5 rounded-xl border border-slate-300 font-mono text-xl font-black text-rose-600 outline-none focus:border-rose-500">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1.5">¿Cómo se pagó el gasto? *</label>
+                    <div class="grid grid-cols-2 gap-2">
+                        <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50 has-[:checked]:border-rose-500 has-[:checked]:bg-rose-50/60 transition-all">
+                            <input type="radio" name="expense-payment-source" value="efectivo" checked class="text-rose-600 focus:ring-rose-500">
+                            <div>
+                                <div class="font-bold text-slate-800 text-xs">💵 Efectivo</div>
+                                <div class="text-[10px] text-slate-500">Resta de la caja física</div>
+                            </div>
+                        </label>
+                        <label class="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50 has-[:checked]:border-blue-500 has-[:checked]:bg-blue-50/60 transition-all">
+                            <input type="radio" name="expense-payment-source" value="transferencia" class="text-blue-600 focus:ring-blue-500">
+                            <div>
+                                <div class="font-bold text-slate-800 text-xs">📱 Transferencia</div>
+                                <div class="text-[10px] text-slate-500">Mercado Pago / Banco</div>
+                            </div>
+                        </label>
                     </div>
                 </div>
 
@@ -1207,14 +1228,14 @@
     <!-- ======================================================== -->
     <!-- SCRIPTS DE LA APLICACIÓN                                 -->
     <!-- ======================================================== -->
-    <script src="js/store.js?v=4.6.7"></script>
-    <script src="js/utils.js?v=4.6.7"></script>
-    <script src="js/pos.js?v=4.6.7"></script>
-    <script src="js/inventory.js?v=4.6.7"></script>
-    <script src="js/shifts.js?v=4.6.7"></script>
-    <script src="js/balances.js?v=4.6.7"></script>
-    <script src="js/users.js?v=4.6.7"></script>
-    <script src="js/app.js?v=4.6.7"></script>
+    <script src="js/store.js?v=4.6.8"></script>
+    <script src="js/utils.js?v=4.6.8"></script>
+    <script src="js/pos.js?v=4.6.8"></script>
+    <script src="js/inventory.js?v=4.6.8"></script>
+    <script src="js/shifts.js?v=4.6.8"></script>
+    <script src="js/balances.js?v=4.6.8"></script>
+    <script src="js/users.js?v=4.6.8"></script>
+    <script src="js/app.js?v=4.6.8"></script>
 
 </body>
 </html>

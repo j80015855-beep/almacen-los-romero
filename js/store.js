@@ -57,26 +57,6 @@ const SEED_DATA = {
             phone: '',
             active: true,
             createdAt: new Date().toISOString()
-        },
-        {
-            id: 'usr_emp1',
-            username: 'carlos',
-            pin: '1111',
-            name: 'Carlos (Turno Mañana)',
-            role: 'employee',
-            phone: '',
-            active: true,
-            createdAt: new Date().toISOString()
-        },
-        {
-            id: 'usr_emp2',
-            username: 'sofia',
-            pin: '2222',
-            name: 'Sofía (Turno Tarde)',
-            role: 'employee',
-            phone: '',
-            active: true,
-            createdAt: new Date().toISOString()
         }
     ],
     categories: [...DEFAULT_CATEGORIES],
@@ -227,6 +207,8 @@ class Store {
         this.cloudSyncTimeout = null;
         this.data = this.loadData();
         this.currentSession = this.loadSession();
+        // Cierre de seguridad: nunca dejar caja abierta al iniciar o recargar
+        this.autoCloseOpenShifts('Cierre automático previo al iniciar o recargar el sistema');
         this.cloudStatus = (this.data && this.data.config && this.data.config.firebaseUrl) ? 'connecting' : 'local';
 
         // Guardar snapshot de respaldo automático diario
@@ -594,30 +576,56 @@ class Store {
     // AUTENTICACIÓN Y SESIÓN
     // ==========================================
     loadSession() {
+        // La sesión no persiste entre recargas ni reinicios por seguridad:
+        // cada vez que se inicie el programa o se recargue, se debe autenticar nuevamente.
         try {
-            const raw = sessionStorage.getItem(SESSION_KEY) || localStorage.getItem(SESSION_KEY);
-            if (raw) return JSON.parse(raw);
-        } catch (e) {
-            console.error('Error cargando sesión:', e);
-        }
+            sessionStorage.removeItem(SESSION_KEY);
+            localStorage.removeItem(SESSION_KEY);
+        } catch (e) {}
+        this.currentSession = null;
         return null;
     }
 
-    saveSession(sessionData, remember = true) {
+    saveSession(sessionData, remember = false) {
         this.currentSession = sessionData;
-        const raw = JSON.stringify(sessionData);
-        if (remember) {
-            localStorage.setItem(SESSION_KEY, raw);
-        } else {
-            sessionStorage.setItem(SESSION_KEY, raw);
-            localStorage.removeItem(SESSION_KEY);
-        }
+        // Solo guardamos en memoria volátil de la sesión actual
+        try {
+            sessionStorage.setItem(SESSION_KEY, JSON.stringify(sessionData));
+        } catch (e) {}
     }
 
     clearSession() {
         this.currentSession = null;
-        localStorage.removeItem(SESSION_KEY);
-        sessionStorage.removeItem(SESSION_KEY);
+        try {
+            localStorage.removeItem(SESSION_KEY);
+            sessionStorage.removeItem(SESSION_KEY);
+        } catch (e) {}
+    }
+
+    autoCloseOpenShifts(reason = 'Cierre de caja automático por cierre de sesión o salida') {
+        if (!Array.isArray(this.data.shifts)) return;
+        const openShifts = this.data.shifts.filter(s => s && s.status === 'open');
+        openShifts.forEach(shift => {
+            const summary = this.getShiftSummary(shift.id);
+            const expectedCash = summary ? summary.expectedCash : (Number(shift.initialCash) || 0);
+            shift.status = 'closed';
+            shift.closedAt = new Date().toISOString();
+            shift.notes = reason;
+            shift.closingData = {
+                totalCashSales: summary ? summary.totalCashSales : 0,
+                totalMPSales: summary ? summary.totalMPSales : 0,
+                totalSales: summary ? summary.totalSales : 0,
+                totalExpensesCash: summary ? summary.totalExpensesCash : 0,
+                initialCash: summary ? summary.initialCash : (Number(shift.initialCash) || 0),
+                expectedCash: expectedCash,
+                actualCash: expectedCash,
+                difference: 0,
+                salesCount: summary ? summary.salesCount : 0
+            };
+        });
+        if (openShifts.length > 0) {
+            this.saveData();
+        }
     }
 
     authenticate(pinOrPassword, usernameOrId = null) {
@@ -898,8 +906,16 @@ class Store {
         });
 
         let totalExpensesCash = 0;
+        let totalExpensesTransfer = 0;
+        let totalExpenses = 0;
         expenses.forEach(e => {
-            totalExpensesCash += Number(e.amount) || 0;
+            const amt = Number(e.amount) || 0;
+            totalExpenses += amt;
+            if (e.paymentSource === 'transferencia' || e.paymentMethod === 'transferencia') {
+                totalExpensesTransfer += amt;
+            } else {
+                totalExpensesCash += amt;
+            }
         });
 
         const initialCash = Number(shift.initialCash) || 0;
@@ -912,6 +928,8 @@ class Store {
             totalCashSales,
             totalMPSales,
             totalExpensesCash,
+            totalExpensesTransfer,
+            totalExpenses,
             initialCash,
             expectedCash,
             sales: allShiftSales,
@@ -936,6 +954,8 @@ class Store {
             totalMPSales: summary.totalMPSales,
             totalSales: summary.totalSales,
             totalExpensesCash: summary.totalExpensesCash,
+            totalExpensesTransfer: summary.totalExpensesTransfer,
+            totalExpenses: summary.totalExpenses,
             initialCash: summary.initialCash,
             expectedCash: summary.expectedCash,
             actualCash: actualCash,
@@ -1051,7 +1071,7 @@ class Store {
             amount: Number(expenseData.amount) || 0,
             category: expenseData.category || 'Varios',
             description: expenseData.description || '',
-            paymentSource: 'efectivo' // Siempre sale de caja en efectivo
+            paymentSource: (expenseData.paymentSource === 'transferencia' ? 'transferencia' : 'efectivo')
         };
 
         this.data.expenses.unshift(newExpense);
@@ -1185,6 +1205,19 @@ class Store {
 
     resetToDemoData() {
         this.data = JSON.parse(JSON.stringify(SEED_DATA));
+        // A la hora de reiniciar datos, solo aparece el usuario administrador Gabriel
+        this.data.users = [
+            {
+                id: 'usr_owner',
+                username: 'Gabriel',
+                pin: '1234',
+                name: 'Gabriel',
+                role: 'owner',
+                phone: '',
+                active: true,
+                createdAt: new Date().toISOString()
+            }
+        ];
         this.saveData();
     }
 }

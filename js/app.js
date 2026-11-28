@@ -22,13 +22,11 @@ class AppController {
         this.startClock();
         this.updateStoreBrand();
 
-        // Verificar sesión activa
-        const session = window.appStore.currentSession;
-        if (session && session.user) {
-            this.handleUserLoggedIn(session.user);
-        } else {
-            this.showLoginScreen();
-        }
+        // Seguridad: cada vez que se inicie o recargue el programa, se cierra la sesión
+        // y se cierra cualquier turno/caja previa para que nunca quede abierta al salir.
+        window.appStore.autoCloseOpenShifts('Cierre automático al recargar o iniciar sistema');
+        window.appStore.clearSession();
+        this.showLoginScreen();
     }
 
     initElements() {
@@ -102,6 +100,12 @@ class AppController {
                 this.logout();
             });
         }
+
+        // Al salir o recargar la ventana/pestaña, auto-cerrar caja y sesión
+        window.addEventListener('beforeunload', () => {
+            window.appStore.autoCloseOpenShifts('Cierre de caja automático por salida del sistema');
+            window.appStore.clearSession();
+        });
 
         // Navegación entre pestañas
         this.navButtons.forEach(btn => {
@@ -328,9 +332,12 @@ class AppController {
     }
 
     logout() {
+        // Al cerrar sesión, cerrar automáticamente la caja activa para que nunca quede abierta si sales
+        window.appStore.autoCloseOpenShifts('Cierre de caja automático por cierre de sesión');
         window.appStore.clearSession();
         window.posController?.clearCart();
-        Utils.toast('Sesión cerrada correctamente', 'info');
+        window.appStore.syncCloudBackup();
+        Utils.toast('Sesión y caja cerradas correctamente', 'info');
         this.showLoginScreen();
     }
 

@@ -205,6 +205,8 @@ class ShiftsController {
         const amount = parseFloat(this.expenseAmountInput.value) || 0;
         const category = this.expenseCategorySelect.value;
         const description = this.expenseDescriptionInput.value.trim();
+        const paymentSourceEl = document.querySelector('input[name="expense-payment-source"]:checked');
+        const paymentSource = paymentSourceEl ? paymentSourceEl.value : 'efectivo';
 
         if (amount <= 0) {
             Utils.toast('El importe del gasto debe ser mayor a 0', 'warning');
@@ -221,12 +223,14 @@ class ShiftsController {
             userName: session.user.name,
             amount: amount,
             category: category,
-            description: description
+            description: description,
+            paymentSource: paymentSource
         };
 
         window.appStore.recordExpense(expenseData);
         Utils.playSound('beep');
-        Utils.toast(`Gasto de salida por ${Utils.formatCurrency(amount)} registrado`, 'success');
+        const sourceLabel = paymentSource === 'transferencia' ? 'en transferencia' : 'en efectivo de caja';
+        Utils.toast(`Gasto por ${Utils.formatCurrency(amount)} (${sourceLabel}) registrado`, 'success');
         this.closeExpenseModal();
 
         window.appController?.refreshHeaderStats();
@@ -437,7 +441,7 @@ class ShiftsController {
         if (expenses.length === 0) {
             this.expensesHistoryTableBody.innerHTML = `
                 <tr>
-                    <td colspan="5" class="py-8 text-center text-slate-400">
+                    <td colspan="6" class="py-8 text-center text-slate-400">
                         No hay gastos de salida registrados.
                     </td>
                 </tr>
@@ -445,7 +449,9 @@ class ShiftsController {
             return;
         }
 
-        this.expensesHistoryTableBody.innerHTML = expenses.map(e => `
+        this.expensesHistoryTableBody.innerHTML = expenses.map(e => {
+            const isCash = (!e.paymentSource || e.paymentSource === 'efectivo');
+            return `
             <tr class="hover:bg-slate-50 transition-colors border-b border-slate-100 text-sm">
                 <td class="py-3 px-4 text-xs text-slate-500">
                     ${Utils.formatDateTime(e.date)}
@@ -459,6 +465,13 @@ class ShiftsController {
                     </span>
                     <span class="ml-2 text-slate-600">${e.description}</span>
                 </td>
+                <td class="py-3 px-4">
+                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                        isCash ? 'bg-amber-100 text-amber-800 border border-amber-200' : 'bg-blue-100 text-blue-800 border border-blue-200'
+                    }">
+                        ${isCash ? '💵 Efectivo (Caja)' : '📱 Transferencia'}
+                    </span>
+                </td>
                 <td class="py-3 px-4 text-right font-black text-rose-600">
                     -${Utils.formatCurrency(e.amount)}
                 </td>
@@ -468,7 +481,8 @@ class ShiftsController {
                     </button>
                 </td>
             </tr>
-        `).join('');
+            `;
+        }).join('');
 
         this.expensesHistoryTableBody.querySelectorAll('.btn-delete-expense').forEach(btn => {
             btn.addEventListener('click', () => {
