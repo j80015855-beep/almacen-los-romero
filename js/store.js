@@ -224,7 +224,7 @@ class Store {
             if (this.getConfig().firebaseUrl) {
                 this.initCloudSync();
             }
-        }, 800);
+        }, 150);
 
         // Sincronizar periódicamente y al volver a la pestaña
         if (typeof window !== 'undefined') {
@@ -233,11 +233,25 @@ class Store {
                     this.initCloudSync();
                 }
             });
+            window.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible' && this.getConfig().firebaseUrl) {
+                    this.initCloudSync();
+                } else if (document.visibilityState === 'hidden' && this.cloudSyncTimeout) {
+                    clearTimeout(this.cloudSyncTimeout);
+                    this.syncCloudBackup();
+                }
+            });
+            window.addEventListener('pagehide', () => {
+                if (this.cloudSyncTimeout) {
+                    clearTimeout(this.cloudSyncTimeout);
+                    this.syncCloudBackup();
+                }
+            });
             setInterval(() => {
                 if (this.getConfig().firebaseUrl && document.visibilityState === 'visible') {
                     this.initCloudSync();
                 }
-            }, 25000);
+            }, 15000);
         }
     }
 
@@ -312,13 +326,13 @@ class Store {
             // Respaldo automático diario
             if (this.saveAutoDailySnapshot) this.saveAutoDailySnapshot();
 
-            // Respaldo continuo en la nube (debounced 1.2s)
+            // Respaldo continuo en la nube (debounced ultra-rápido 300ms)
             const cfg = (toSave && toSave.config) || this.getConfig();
             if (cfg && cfg.firebaseUrl) {
                 if (this.cloudSyncTimeout) clearTimeout(this.cloudSyncTimeout);
                 this.cloudSyncTimeout = setTimeout(() => {
                     this.syncCloudBackup(toSave);
-                }, 1200);
+                }, 300);
             }
 
             return true;
@@ -384,9 +398,13 @@ class Store {
                         this.data.config.firebaseUrl = firebaseUrl;
                         localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
                         this.notify();
-                        window.posController?.render();
-                        window.inventoryController?.render();
-                        window.balancesController?.render();
+                        window.posController?.render?.();
+                        window.inventoryController?.render?.();
+                        window.balancesController?.render?.();
+                        window.shiftsController?.renderHistory?.();
+                        window.usersController?.render?.();
+                        window.appController?.refreshHeaderStats?.();
+                        window.appController?.renderLoginUsers?.();
                     } else if (localTime > cloudTime) {
                         // Si este equipo tiene datos más nuevos, subirlos a la nube
                         await this.syncCloudBackup();
