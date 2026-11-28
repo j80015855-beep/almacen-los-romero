@@ -1,0 +1,964 @@
+/**
+ * KioscoControl - Capa de almacenamiento y datos (Store)
+ * Manejo de persistencia local en localStorage, migraciones, copias de seguridad y exportación.
+ */
+
+const STORAGE_KEY = 'kiosco_control_db_v1';
+const SESSION_KEY = 'kiosco_control_session_v1';
+const AUTOBACKUP_INDEX_KEY = 'kiosco_autobackup_index_v1';
+const MAX_AUTOBACKUPS = 14; // Guarda hasta 14 días de respaldos automáticos locales
+
+// Catálogo de categorías predefinidas para Almacén y Quiosco
+const DEFAULT_CATEGORIES = [
+    'Bebidas',
+    'Fiambres y Lácteos',
+    'Almacén y Comestibles',
+    'Panadería y Galletitas',
+    'Golosinas y Snacks',
+    'Cigarrillos y Tabaco',
+    'Limpieza y Perfumería',
+    'Varios'
+];
+
+// Datos iniciales de Almacén Los Romero
+const SEED_DATA = {
+    config: {
+        kioskName: 'Almacén Los Romero',
+        ownerName: 'Dueño',
+        address: 'Local Comercial',
+        phone: '',
+        ticketMessage: '¡Gracias por su compra en Almacén Los Romero! Vuelva pronto.',
+        currency: '$',
+        lowStockAlert: true,
+        soundEnabled: true,
+        autoDownloadOnClose: false,
+        firebaseUrl: '',
+        logoUrl: (typeof window !== 'undefined' && window.ALMACEN_LOGO) ? window.ALMACEN_LOGO : 'assets/logo.jpg'
+    },
+    users: [
+        {
+            id: 'usr_owner',
+            username: 'admin',
+            pin: '1234',
+            name: 'Dueño (Administrador)',
+            role: 'owner', // 'owner' o 'employee'
+            phone: '',
+            active: true,
+            createdAt: new Date().toISOString()
+        },
+        {
+            id: 'usr_emp1',
+            username: 'carlos',
+            pin: '1111',
+            name: 'Carlos (Turno Mañana)',
+            role: 'employee',
+            phone: '',
+            active: true,
+            createdAt: new Date().toISOString()
+        },
+        {
+            id: 'usr_emp2',
+            username: 'sofia',
+            pin: '2222',
+            name: 'Sofía (Turno Tarde)',
+            role: 'employee',
+            phone: '',
+            active: true,
+            createdAt: new Date().toISOString()
+        }
+    ],
+    categories: [...DEFAULT_CATEGORIES],
+    products: [
+        {
+            id: 'prod_1',
+            barcode: '7790895000997',
+            name: 'Coca Cola 500ml',
+            category: 'Bebidas',
+            costPrice: 850,
+            salePrice: 1500,
+            stock: 24,
+            minStock: 6,
+            active: true
+        },
+        {
+            id: 'prod_2',
+            barcode: '7790895000881',
+            name: 'Sprite 500ml',
+            category: 'Bebidas',
+            costPrice: 850,
+            salePrice: 1500,
+            stock: 18,
+            minStock: 6,
+            active: true
+        },
+        {
+            id: 'prod_3',
+            barcode: '7791234500012',
+            name: 'Agua Mineral Villavicencio 500ml',
+            category: 'Bebidas',
+            costPrice: 500,
+            salePrice: 1000,
+            stock: 30,
+            minStock: 10,
+            active: true
+        },
+        {
+            id: 'prod_4',
+            barcode: '7790040112233',
+            name: 'Alfajor Guaymallén Triple Chocolate',
+            category: 'Golosinas y Chocolates',
+            costPrice: 350,
+            salePrice: 700,
+            stock: 45,
+            minStock: 12,
+            active: true
+        },
+        {
+            id: 'prod_5',
+            barcode: '7790040112240',
+            name: 'Alfajor Havanna Mar del Plata',
+            category: 'Golosinas y Chocolates',
+            costPrice: 1300,
+            salePrice: 2200,
+            stock: 15,
+            minStock: 5,
+            active: true
+        },
+        {
+            id: 'prod_6',
+            barcode: '7791234005521',
+            name: 'Chicle Beldent Menta Fuerte',
+            category: 'Golosinas y Chocolates',
+            costPrice: 400,
+            salePrice: 800,
+            stock: 40,
+            minStock: 10,
+            active: true
+        },
+        {
+            id: 'prod_7',
+            barcode: '7790580123456',
+            name: 'Cigarrillos Philip Morris Box 20',
+            category: 'Cigarrillos y Tabaco',
+            costPrice: 2400,
+            salePrice: 2800,
+            stock: 35,
+            minStock: 10,
+            active: true
+        },
+        {
+            id: 'prod_8',
+            barcode: '7790580654321',
+            name: 'Cigarrillos Marlboro Box 20',
+            category: 'Cigarrillos y Tabaco',
+            costPrice: 2600,
+            salePrice: 3100,
+            stock: 28,
+            minStock: 10,
+            active: true
+        },
+        {
+            id: 'prod_9',
+            barcode: '7790070123111',
+            name: 'Papas Fritas Lays Clásicas 85g',
+            category: 'Galletitas y Snacks',
+            costPrice: 1100,
+            salePrice: 1900,
+            stock: 14,
+            minStock: 5,
+            active: true
+        },
+        {
+            id: 'prod_10',
+            barcode: '7790070123222',
+            name: 'Galletitas Oreo 118g',
+            category: 'Galletitas y Snacks',
+            costPrice: 900,
+            salePrice: 1600,
+            stock: 20,
+            minStock: 5,
+            active: true
+        },
+        {
+            id: 'prod_11',
+            barcode: '7790070123333',
+            name: 'Turrón Arcor 25g',
+            category: 'Golosinas y Chocolates',
+            costPrice: 180,
+            salePrice: 400,
+            stock: 60,
+            minStock: 15,
+            active: true
+        },
+        {
+            id: 'prod_12',
+            barcode: '7790070123444',
+            name: 'Cerveza Quilmes Clásica 473ml Lata',
+            category: 'Bebidas',
+            costPrice: 1100,
+            salePrice: 1800,
+            stock: 36,
+            minStock: 12,
+            active: true
+        }
+    ],
+    sales: [],
+    expenses: [],
+    shifts: []
+};
+
+class Store {
+    constructor() {
+        this.data = this.loadData();
+        this.currentSession = this.loadSession();
+        this.listeners = [];
+        this.cloudListeners = [];
+        this.cloudStatus = this.getConfig().firebaseUrl ? 'connecting' : 'local';
+        this.cloudSyncTimeout = null;
+
+        // Guardar snapshot de respaldo automático diario
+        this.saveAutoDailySnapshot();
+
+        // Respaldo en la nube al iniciar si está configurada
+        setTimeout(() => {
+            if (this.getConfig().firebaseUrl) {
+                this.syncCloudBackup();
+            }
+        }, 1500);
+    }
+
+    loadData() {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (!raw) {
+                this.saveData(SEED_DATA);
+                return JSON.parse(JSON.stringify(SEED_DATA));
+            }
+            const parsed = JSON.parse(raw);
+            // Validar que existan todas las ramas
+            if (!parsed.config) parsed.config = { ...SEED_DATA.config };
+            if (!parsed.config.kioskName || parsed.config.kioskName === 'Quiosco & Drugstore El Paso' || parsed.config.kioskName === 'Quiosco') {
+                parsed.config.kioskName = 'Almacén Los Romero';
+            }
+            if (!parsed.config.ticketMessage || parsed.config.ticketMessage.includes('Conserve este comprobante')) {
+                parsed.config.ticketMessage = '¡Gracias por su compra en Almacén Los Romero! Vuelva pronto.';
+            }
+            if (!parsed.config.logoUrl) parsed.config.logoUrl = 'assets/logo.jpg';
+            if (parsed.config.autoDownloadOnClose === undefined) parsed.config.autoDownloadOnClose = false;
+
+            if (!parsed.users) parsed.users = [...SEED_DATA.users];
+            if (!parsed.products) parsed.products = [...SEED_DATA.products];
+            if (!parsed.sales) parsed.sales = [];
+            if (!parsed.expenses) parsed.expenses = [];
+            if (!parsed.shifts) parsed.shifts = [];
+            if (!parsed.categories || parsed.categories.length === 0) parsed.categories = [...DEFAULT_CATEGORIES];
+            return parsed;
+        } catch (e) {
+            console.error('Error cargando datos de localStorage, restaurando predeterminados:', e);
+            this.saveData(SEED_DATA);
+            return JSON.parse(JSON.stringify(SEED_DATA));
+        }
+    }
+
+    saveData(customData = null) {
+        try {
+            const toSave = customData || this.data;
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
+            this.notify();
+
+            // Respaldo automático diario
+            this.saveAutoDailySnapshot();
+
+            // Respaldo continuo en la nube (debounced 1.2s)
+            if (this.getConfig().firebaseUrl) {
+                if (this.cloudSyncTimeout) clearTimeout(this.cloudSyncTimeout);
+                this.cloudSyncTimeout = setTimeout(() => {
+                    this.syncCloudBackup(toSave);
+                }, 1200);
+            }
+
+            return true;
+        } catch (e) {
+            console.error('Error guardando en localStorage:', e);
+            return false;
+        }
+    }
+
+    subscribe(callback) {
+        this.listeners.push(callback);
+    }
+
+    notify() {
+        this.listeners.forEach(cb => {
+            try { cb(this.data); } catch (e) { console.error(e); }
+        });
+    }
+
+    onCloudStatusChange(callback) {
+        this.cloudListeners.push(callback);
+        callback(this.cloudStatus);
+    }
+
+    setCloudStatus(status, details = '') {
+        this.cloudStatus = status;
+        this.cloudListeners.forEach(cb => {
+            try { cb(status, details); } catch (e) { console.error(e); }
+        });
+    }
+
+    // ==========================================
+    // RESPALDO CONTINUO EN LA NUBE (FIREBASE REST)
+    // ==========================================
+    async syncCloudBackup(dataToSync = null) {
+        const cfg = this.getConfig();
+        const firebaseUrl = (cfg.firebaseUrl || '').trim();
+        if (!firebaseUrl) {
+            this.setCloudStatus('local', 'Modo local seguro');
+            return false;
+        }
+
+        let endpoint = firebaseUrl.replace(/\/+$/, '');
+        if (!endpoint.endsWith('.json')) {
+            endpoint += '/almacen_los_romero.json';
+        }
+
+        try {
+            this.setCloudStatus('syncing', 'Sincronizando...');
+            const payload = dataToSync || this.data;
+            const res = await fetch(endpoint, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    updatedAt: new Date().toISOString(),
+                    kioskName: cfg.kioskName || 'Almacén Los Romero',
+                    data: payload
+                })
+            });
+
+            if (res.ok) {
+                const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                this.setCloudStatus('synced', `Nube activa (${now})`);
+                return true;
+            } else {
+                this.setCloudStatus('error', 'Error en URL de Firebase');
+                return false;
+            }
+        } catch (err) {
+            console.warn('Error sincronizando con Firebase:', err);
+            this.setCloudStatus('offline', 'Sin conexión a la nube');
+            return false;
+        }
+    }
+
+    async restoreFromCloud() {
+        const cfg = this.getConfig();
+        const firebaseUrl = (cfg.firebaseUrl || '').trim();
+        if (!firebaseUrl) {
+            throw new Error('Primero ingrese la URL de su base de datos Firebase');
+        }
+
+        let endpoint = firebaseUrl.replace(/\/+$/, '');
+        if (!endpoint.endsWith('.json')) {
+            endpoint += '/almacen_los_romero.json';
+        }
+
+        const res = await fetch(endpoint);
+        if (!res.ok) {
+            throw new Error('No se pudo conectar a la base de datos de Firebase (código ' + res.status + ')');
+        }
+
+        const json = await res.json();
+        if (!json || (!json.data && !json.products)) {
+            throw new Error('La base de datos en la nube está vacía');
+        }
+
+        const restoredData = json.data || json;
+        if (!restoredData.config) restoredData.config = {};
+        if (!restoredData.config.firebaseUrl) restoredData.config.firebaseUrl = firebaseUrl;
+
+        this.data = restoredData;
+        this.saveData(this.data);
+        return true;
+    }
+
+    // ==========================================
+    // RESPALDOS AUTOMÁTICOS LOCALES (SNAPSHOTS)
+    // ==========================================
+    saveAutoDailySnapshot() {
+        try {
+            const today = new Date().toISOString().slice(0, 10);
+            const snapshotKey = `kiosco_snap_${today}`;
+
+            const metadata = {
+                date: today,
+                timestamp: new Date().toISOString(),
+                productsCount: (this.data.products || []).filter(p => p.active !== false).length,
+                salesCount: (this.data.sales || []).length,
+                shiftsCount: (this.data.shifts || []).length
+            };
+
+            // Guardar o actualizar snapshot del día
+            localStorage.setItem(snapshotKey, JSON.stringify({
+                metadata,
+                data: this.data
+            }));
+
+            // Actualizar índice de snapshots
+            let index = [];
+            try {
+                index = JSON.parse(localStorage.getItem(AUTOBACKUP_INDEX_KEY)) || [];
+            } catch (e) {
+                index = [];
+            }
+
+            const existingIdx = index.findIndex(i => i.date === today);
+            if (existingIdx !== -1) {
+                index[existingIdx] = metadata;
+            } else {
+                index.unshift(metadata);
+            }
+
+            // Purgar snapshots más viejos que MAX_AUTOBACKUPS
+            if (index.length > MAX_AUTOBACKUPS) {
+                const toRemove = index.slice(MAX_AUTOBACKUPS);
+                toRemove.forEach(old => {
+                    localStorage.removeItem(`kiosco_snap_${old.date}`);
+                });
+                index = index.slice(0, MAX_AUTOBACKUPS);
+            }
+
+            localStorage.setItem(AUTOBACKUP_INDEX_KEY, JSON.stringify(index));
+        } catch (e) {
+            console.warn('No se pudo crear el snapshot automático diario:', e);
+        }
+    }
+
+    getAutoBackups() {
+        try {
+            const raw = localStorage.getItem(AUTOBACKUP_INDEX_KEY);
+            return raw ? JSON.parse(raw) : [];
+        } catch (e) {
+            return [];
+        }
+    }
+
+    restoreAutoBackup(dateStr) {
+        try {
+            const raw = localStorage.getItem(`kiosco_snap_${dateStr}`);
+            if (!raw) throw new Error(`No se encontró el respaldo para la fecha ${dateStr}`);
+            const parsed = JSON.parse(raw);
+            if (!parsed.data) throw new Error('Estructura de datos inválida en el respaldo seleccionado');
+            this.data = parsed.data;
+            this.saveData();
+            return true;
+        } catch (e) {
+            console.error('Error al restaurar respaldo automático:', e);
+            throw e;
+        }
+    }
+
+    // ==========================================
+    // AUTENTICACIÓN Y SESIÓN
+    // ==========================================
+    loadSession() {
+        try {
+            const raw = sessionStorage.getItem(SESSION_KEY) || localStorage.getItem(SESSION_KEY);
+            if (raw) return JSON.parse(raw);
+        } catch (e) {
+            console.error('Error cargando sesión:', e);
+        }
+        return null;
+    }
+
+    saveSession(sessionData, remember = true) {
+        this.currentSession = sessionData;
+        const raw = JSON.stringify(sessionData);
+        if (remember) {
+            localStorage.setItem(SESSION_KEY, raw);
+        } else {
+            sessionStorage.setItem(SESSION_KEY, raw);
+            localStorage.removeItem(SESSION_KEY);
+        }
+    }
+
+    clearSession() {
+        this.currentSession = null;
+        localStorage.removeItem(SESSION_KEY);
+        sessionStorage.removeItem(SESSION_KEY);
+    }
+
+    authenticate(pinOrPassword, usernameOrId = null) {
+        const cleanPin = String(pinOrPassword).trim();
+        const users = this.data.users.filter(u => u.active !== false);
+
+        if (usernameOrId) {
+            const user = users.find(u => 
+                (u.id === usernameOrId || u.username.toLowerCase() === usernameOrId.toLowerCase()) && 
+                String(u.pin) === cleanPin
+            );
+            return user || null;
+        }
+
+        // Búsqueda directa por PIN
+        const match = users.find(u => String(u.pin) === cleanPin);
+        return match || null;
+    }
+
+    // ==========================================
+    // PERFIL DE DUEÑO Y CONFIGURACIÓN
+    // ==========================================
+    getConfig() {
+        return this.data.config;
+    }
+
+    updateConfig(newConfig) {
+        this.data.config = { ...this.data.config, ...newConfig };
+        // Si se actualizó el nombre o PIN del dueño en config, reflejar en usr_owner
+        const ownerUser = this.data.users.find(u => u.role === 'owner');
+        if (ownerUser) {
+            if (newConfig.ownerName) ownerUser.name = newConfig.ownerName;
+            if (newConfig.ownerPin) ownerUser.pin = String(newConfig.ownerPin).trim();
+            if (newConfig.phone) ownerUser.phone = newConfig.phone;
+        }
+        this.saveData();
+    }
+
+    // ==========================================
+    // GESTIÓN DE EMPLEADOS Y USUARIOS
+    // ==========================================
+    getUsers() {
+        return this.data.users;
+    }
+
+    getUserById(id) {
+        return this.data.users.find(u => u.id === id);
+    }
+
+    saveUser(userData) {
+        if (!userData.id) {
+            userData.id = 'usr_' + Date.now();
+            userData.createdAt = new Date().toISOString();
+            userData.active = true;
+            this.data.users.push(userData);
+        } else {
+            const idx = this.data.users.findIndex(u => u.id === userData.id);
+            if (idx !== -1) {
+                this.data.users[idx] = { ...this.data.users[idx], ...userData };
+            } else {
+                this.data.users.push(userData);
+            }
+        }
+        this.saveData();
+        return userData;
+    }
+
+    deleteUser(id) {
+        // No permitir borrar el perfil principal de dueño
+        const user = this.getUserById(id);
+        if (user && user.role === 'owner') {
+            throw new Error('No se puede eliminar el perfil principal de Dueño.');
+        }
+        this.data.users = this.data.users.filter(u => u.id !== id);
+        this.saveData();
+    }
+
+    toggleUserStatus(id) {
+        const user = this.getUserById(id);
+        if (user && user.role !== 'owner') {
+            user.active = !user.active;
+            this.saveData();
+        }
+    }
+
+    // ==========================================
+    // GESTIÓN DE PRODUCTOS Y STOCK
+    // ==========================================
+    getProducts() {
+        return this.data.products.filter(p => p.active !== false);
+    }
+
+    getAllProducts() {
+        return this.data.products;
+    }
+
+    getProductById(id) {
+        return this.data.products.find(p => p.id === id);
+    }
+
+    getProductByBarcode(barcode) {
+        if (!barcode) return null;
+        const clean = String(barcode).trim();
+        return this.data.products.find(p => p.active !== false && String(p.barcode).trim() === clean);
+    }
+
+    saveProduct(product) {
+        const cleanBarcode = product.barcode ? String(product.barcode).trim() : '';
+        
+        // Validar código de barras duplicado si tiene código
+        if (cleanBarcode) {
+            const existing = this.data.products.find(p => 
+                p.id !== product.id && 
+                p.active !== false && 
+                p.barcode && 
+                String(p.barcode).trim() === cleanBarcode
+            );
+            if (existing) {
+                throw new Error(`El código de barras ya pertenece a "${existing.name}".`);
+            }
+        }
+
+        if (!product.id) {
+            product.id = 'prod_' + Date.now();
+            product.active = true;
+            product.createdAt = new Date().toISOString();
+            this.data.products.unshift(product);
+        } else {
+            const idx = this.data.products.findIndex(p => p.id === product.id);
+            if (idx !== -1) {
+                this.data.products[idx] = { ...this.data.products[idx], ...product };
+            } else {
+                this.data.products.unshift(product);
+            }
+        }
+        this.saveData();
+        return product;
+    }
+
+    deleteProduct(id) {
+        const p = this.getProductById(id);
+        if (p) {
+            p.active = false; // Borrado lógico para mantener historial de ventas
+            this.saveData();
+        }
+    }
+
+    updateStock(productId, deltaQty) {
+        const p = this.getProductById(productId);
+        if (p) {
+            p.stock = Math.max(0, (Number(p.stock) || 0) + deltaQty);
+            this.saveData();
+            return p.stock;
+        }
+        return 0;
+    }
+
+    // ==========================================
+    // GESTIÓN DE TURNOS Y CIERRES DE CAJA
+    // ==========================================
+    getActiveShift(userId = null) {
+        // Busca si hay un turno abierto
+        if (userId) {
+            return this.data.shifts.find(s => s.status === 'open' && s.userId === userId) || null;
+        }
+        return this.data.shifts.find(s => s.status === 'open') || null;
+    }
+
+    openShift(userId, userName, initialCash = 0) {
+        const existing = this.getActiveShift(userId);
+        if (existing) return existing;
+
+        const newShift = {
+            id: 'shift_' + Date.now(),
+            userId,
+            userName,
+            openedAt: new Date().toISOString(),
+            closedAt: null,
+            status: 'open',
+            initialCash: Number(initialCash) || 0,
+            notes: '',
+            closingData: null
+        };
+
+        this.data.shifts.unshift(newShift);
+        this.saveData();
+        return newShift;
+    }
+
+    getShiftSummary(shiftId) {
+        const shift = this.data.shifts.find(s => s.id === shiftId);
+        if (!shift) return null;
+
+        const sales = this.data.sales.filter(s => s.shiftId === shiftId);
+        const expenses = this.data.expenses.filter(e => e.shiftId === shiftId);
+
+        let totalCashSales = 0;
+        let totalMPSales = 0;
+        let totalSales = 0;
+
+        sales.forEach(s => {
+            const total = Number(s.total) || 0;
+            totalSales += total;
+            if (s.paymentMethod === 'efectivo') {
+                totalCashSales += total;
+            } else if (s.paymentMethod === 'mercadopago') {
+                totalMPSales += total;
+            } else if (s.paymentMethod === 'mixto') {
+                totalCashSales += Number(s.cashPart) || 0;
+                totalMPSales += Number(s.mpPart) || 0;
+            }
+        });
+
+        let totalExpensesCash = 0;
+        expenses.forEach(e => {
+            totalExpensesCash += Number(e.amount) || 0;
+        });
+
+        const initialCash = Number(shift.initialCash) || 0;
+        const expectedCash = initialCash + totalCashSales - totalExpensesCash;
+
+        return {
+            shift,
+            salesCount: sales.length,
+            totalSales,
+            totalCashSales,
+            totalMPSales,
+            totalExpensesCash,
+            initialCash,
+            expectedCash,
+            sales,
+            expenses
+        };
+    }
+
+    closeShift(shiftId, actualCashCounted, notes = '') {
+        const shift = this.data.shifts.find(s => s.id === shiftId);
+        if (!shift) throw new Error('Turno no encontrado.');
+
+        const summary = this.getShiftSummary(shiftId);
+        const actualCash = Number(actualCashCounted) || 0;
+        const diff = actualCash - summary.expectedCash;
+
+        shift.status = 'closed';
+        shift.closedAt = new Date().toISOString();
+        shift.notes = notes;
+        shift.closingData = {
+            totalCashSales: summary.totalCashSales,
+            totalMPSales: summary.totalMPSales,
+            totalSales: summary.totalSales,
+            totalExpensesCash: summary.totalExpensesCash,
+            initialCash: summary.initialCash,
+            expectedCash: summary.expectedCash,
+            actualCash: actualCash,
+            difference: diff, // 0 = exacto, > 0 = sobrante, < 0 = faltante
+            salesCount: summary.salesCount
+        };
+
+        this.saveData();
+
+        // Si está configurada la descarga automática de copia al cerrar turno
+        if (this.data.config && this.data.config.autoDownloadOnClose) {
+            try {
+                setTimeout(() => {
+                    this.exportJSON(`Respaldo_Turno_${shift.id.slice(-6)}_${new Date().toISOString().slice(0, 10)}.json`);
+                }, 300);
+            } catch (e) {
+                console.warn('Error en descarga automática de respaldo:', e);
+            }
+        }
+
+        return shift;
+    }
+
+    getShifts() {
+        return this.data.shifts;
+    }
+
+    // ==========================================
+    // VENTAS Y PUNTO DE VENTA (POS)
+    // ==========================================
+    recordSale(saleData) {
+        // Verificar stock de cada producto
+        for (const item of saleData.items) {
+            const product = this.getProductById(item.productId);
+            if (!product) {
+                throw new Error(`El producto "${item.name}" ya no existe.`);
+            }
+            if (product.stock < item.quantity) {
+                throw new Error(`Stock insuficiente para "${product.name}". Disponible: ${product.stock}`);
+            }
+        }
+
+        // Descontar stock
+        for (const item of saleData.items) {
+            this.updateStock(item.productId, -item.quantity);
+        }
+
+        const newSale = {
+            id: 'vta_' + Date.now(),
+            shiftId: saleData.shiftId || null,
+            userId: saleData.userId,
+            userName: saleData.userName,
+            date: new Date().toISOString(),
+            items: saleData.items,
+            subtotal: Number(saleData.subtotal) || 0,
+            discount: Number(saleData.discount) || 0,
+            total: Number(saleData.total) || 0,
+            paymentMethod: saleData.paymentMethod, // 'efectivo', 'mercadopago', 'mixto'
+            cashReceived: Number(saleData.cashReceived) || 0,
+            changeGiven: Number(saleData.changeGiven) || 0,
+            cashPart: Number(saleData.cashPart) || 0,
+            mpPart: Number(saleData.mpPart) || 0,
+            mpReference: saleData.mpReference || '',
+            notes: saleData.notes || ''
+        };
+
+        this.data.sales.unshift(newSale);
+        this.saveData();
+        return newSale;
+    }
+
+    getSales(filterFn = null) {
+        if (!filterFn) return this.data.sales;
+        return this.data.sales.filter(filterFn);
+    }
+
+    // ==========================================
+    // GASTOS DE SALIDA (SALIDAS DE CAJA)
+    // ==========================================
+    recordExpense(expenseData) {
+        const newExpense = {
+            id: 'exp_' + Date.now(),
+            shiftId: expenseData.shiftId || null,
+            userId: expenseData.userId,
+            userName: expenseData.userName,
+            date: new Date().toISOString(),
+            amount: Number(expenseData.amount) || 0,
+            category: expenseData.category || 'Varios',
+            description: expenseData.description || '',
+            paymentSource: 'efectivo' // Siempre sale de caja en efectivo
+        };
+
+        this.data.expenses.unshift(newExpense);
+        this.saveData();
+        return newExpense;
+    }
+
+    getExpenses(filterFn = null) {
+        if (!filterFn) return this.data.expenses;
+        return this.data.expenses.filter(filterFn);
+    }
+
+    deleteExpense(id) {
+        this.data.expenses = this.data.expenses.filter(e => e.id !== id);
+        this.saveData();
+    }
+
+    // ==========================================
+    // REPORTES Y BALANCES (DIARIO, SEMANAL, MENSUAL)
+    // ==========================================
+    getBalanceMetrics(period = 'daily', customDate = new Date()) {
+        const now = new Date(customDate);
+        let startDate, endDate;
+
+        if (period === 'daily') {
+            startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
+            endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+        } else if (period === 'weekly') {
+            // Últimos 7 días
+            endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+            startDate = new Date(endDate.getTime() - 6 * 24 * 60 * 60 * 1000);
+            startDate.setHours(0, 0, 0, 0);
+        } else if (period === 'monthly') {
+            startDate = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0);
+            endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+        }
+
+        const salesInPeriod = this.data.sales.filter(s => {
+            const d = new Date(s.date);
+            return d >= startDate && d <= endDate;
+        });
+
+        const expensesInPeriod = this.data.expenses.filter(e => {
+            const d = new Date(e.date);
+            return d >= startDate && d <= endDate;
+        });
+
+        let totalSales = 0;
+        let totalCash = 0;
+        let totalMercadoPago = 0;
+        let totalCost = 0;
+
+        salesInPeriod.forEach(s => {
+            totalSales += Number(s.total) || 0;
+            if (s.paymentMethod === 'efectivo') {
+                totalCash += Number(s.total) || 0;
+            } else if (s.paymentMethod === 'mercadopago') {
+                totalMercadoPago += Number(s.total) || 0;
+            } else if (s.paymentMethod === 'mixto') {
+                totalCash += Number(s.cashPart) || 0;
+                totalMercadoPago += Number(s.mpPart) || 0;
+            }
+
+            // Calcular costo de mercadería vendida para estimar ganancia bruta
+            if (Array.isArray(s.items)) {
+                s.items.forEach(it => {
+                    const prod = this.getProductById(it.productId);
+                    const unitCost = prod ? Number(prod.costPrice) || 0 : (Number(it.costPrice) || 0);
+                    totalCost += unitCost * (Number(it.quantity) || 1);
+                });
+            }
+        });
+
+        let totalExpenses = 0;
+        expensesInPeriod.forEach(e => {
+            totalExpenses += Number(e.amount) || 0;
+        });
+
+        const grossProfit = totalSales - totalCost; // Ganancia bruta
+        const netProfit = totalSales - totalCost - totalExpenses; // Ganancia neta
+
+        return {
+            period,
+            startDate,
+            endDate,
+            salesCount: salesInPeriod.length,
+            expensesCount: expensesInPeriod.length,
+            totalSales,
+            totalCash,
+            totalMercadoPago,
+            totalCost,
+            totalExpenses,
+            grossProfit,
+            netProfit,
+            sales: salesInPeriod,
+            expenses: expensesInPeriod
+        };
+    }
+
+    // ==========================================
+    // BACKUP, EXPORTACIÓN E IMPORTACIÓN
+    // ==========================================
+    exportJSON(customFilename = null) {
+        const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(this.data, null, 2));
+        const downloadAnchor = document.createElement('a');
+        downloadAnchor.setAttribute("href", dataStr);
+        const filename = customFilename || `Backup_Kiosco_${new Date().toISOString().slice(0, 10)}.json`;
+        downloadAnchor.setAttribute("download", filename);
+        document.body.appendChild(downloadAnchor);
+        downloadAnchor.click();
+        downloadAnchor.remove();
+    }
+
+    importJSON(jsonString) {
+        try {
+            const parsed = JSON.parse(jsonString);
+            if (!parsed.config || !parsed.users || !parsed.products) {
+                throw new Error('El archivo no posee una estructura válida del sistema de quiosco.');
+            }
+            this.data = parsed;
+            this.saveData();
+            return true;
+        } catch (e) {
+            console.error('Error importando backup:', e);
+            throw e;
+        }
+    }
+
+    resetToDemoData() {
+        this.data = JSON.parse(JSON.stringify(SEED_DATA));
+        this.saveData();
+    }
+}
+
+// Instancia global
+window.appStore = new Store();
