@@ -970,12 +970,6 @@ class Store {
         if (!filterFn) return this.data.expenses;
         return this.data.expenses.filter(filterFn);
     }
-    }
-
-    getExpenses(filterFn = null) {
-        if (!filterFn) return this.data.expenses;
-        return this.data.expenses.filter(filterFn);
-    }
 
     deleteExpense(id) {
         this.data.expenses = this.data.expenses.filter(e => e.id !== id);
