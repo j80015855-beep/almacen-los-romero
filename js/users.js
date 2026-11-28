@@ -45,6 +45,15 @@ class UsersController {
         this.fieldEmpUsername = document.getElementById('emp-username');
         this.fieldEmpPin = document.getElementById('emp-pin');
         this.fieldEmpPhone = document.getElementById('emp-phone');
+
+        // Categorías de productos y gastos
+        this.formAddCategory = document.getElementById('form-add-category');
+        this.inputNewCategory = document.getElementById('input-new-category');
+        this.productCategoriesList = document.getElementById('product-categories-list');
+
+        this.formAddExpenseCategory = document.getElementById('form-add-expense-category');
+        this.inputNewExpenseCategory = document.getElementById('input-new-expense-category');
+        this.expenseCategoriesList = document.getElementById('expense-categories-list');
     }
 
     bindEvents() {
@@ -53,6 +62,43 @@ class UsersController {
             this.ownerForm.addEventListener('submit', (e) => {
                 e.preventDefault();
                 this.saveOwnerProfile();
+            });
+        }
+
+        // Agregar categoría de producto
+        if (this.formAddCategory) {
+            this.formAddCategory.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const val = (this.inputNewCategory?.value || '').trim();
+                if (!val) return;
+                try {
+                    window.appStore.addCategory(val);
+                    this.inputNewCategory.value = '';
+                    Utils.toast(`Categoría "${val}" agregada`, 'success');
+                    this.renderCategories();
+                    window.inventoryController?.populateCategoryFilter?.();
+                    window.inventoryController?.populateCategorySelectModal?.();
+                    window.posController?.renderCategories?.();
+                } catch (err) {
+                    Utils.toast(err.message, 'warning');
+                }
+            });
+        }
+
+        // Agregar categoría de gasto
+        if (this.formAddExpenseCategory) {
+            this.formAddExpenseCategory.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const val = (this.inputNewExpenseCategory?.value || '').trim();
+                if (!val) return;
+                try {
+                    window.appStore.addExpenseCategory(val);
+                    this.inputNewExpenseCategory.value = '';
+                    Utils.toast(`Categoría de gasto "${val}" agregada`, 'success');
+                    this.renderExpenseCategories();
+                } catch (err) {
+                    Utils.toast(err.message, 'warning');
+                }
             });
         }
 
@@ -182,6 +228,55 @@ class UsersController {
         this.loadOwnerProfile();
         this.renderEmployeesTable();
         this.renderAutoBackups();
+        this.renderCategories();
+        this.renderExpenseCategories();
+    }
+
+    renderCategories() {
+        if (!this.productCategoriesList) return;
+        const categories = window.appStore.getCategories();
+        this.productCategoriesList.innerHTML = categories.map(cat => `
+            <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 shadow-2xs">
+                <span>🏷️ ${cat}</span>
+                <button type="button" class="ml-1 p-0.5 text-slate-400 hover:text-rose-600 font-black rounded hover:bg-slate-200 transition-colors btn-del-category" data-cat="${cat}" title="Eliminar categoría">✕</button>
+            </div>
+        `).join('');
+
+        this.productCategoriesList.querySelectorAll('.btn-del-category').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const cat = btn.dataset.cat;
+                if (confirm(`¿Eliminar la categoría de productos "${cat}"?`)) {
+                    window.appStore.deleteCategory(cat);
+                    this.renderCategories();
+                    window.inventoryController?.populateCategoryFilter?.();
+                    window.inventoryController?.populateCategorySelectModal?.();
+                    window.posController?.renderCategories?.();
+                    Utils.toast(`Categoría "${cat}" eliminada`, 'info');
+                }
+            });
+        });
+    }
+
+    renderExpenseCategories() {
+        if (!this.expenseCategoriesList) return;
+        const categories = window.appStore.getExpenseCategories();
+        this.expenseCategoriesList.innerHTML = categories.map(cat => `
+            <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800 shadow-2xs">
+                <span>💸 ${cat}</span>
+                <button type="button" class="ml-1 p-0.5 text-emerald-500 hover:text-rose-600 font-black rounded hover:bg-emerald-100 transition-colors btn-del-expense-cat" data-cat="${cat}" title="Eliminar categoría de gasto">✕</button>
+            </div>
+        `).join('');
+
+        this.expenseCategoriesList.querySelectorAll('.btn-del-expense-cat').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const cat = btn.dataset.cat;
+                if (confirm(`¿Eliminar la categoría de gastos "${cat}"?`)) {
+                    window.appStore.deleteExpenseCategory(cat);
+                    this.renderExpenseCategories();
+                    Utils.toast(`Categoría de gastos "${cat}" eliminada`, 'info');
+                }
+            });
+        });
     }
 
     loadOwnerProfile() {

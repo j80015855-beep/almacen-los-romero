@@ -20,6 +20,18 @@ const DEFAULT_CATEGORIES = [
     'Varios'
 ];
 
+// Catálogo de categorías predefinidas para Salidas de Caja y Gastos
+const DEFAULT_EXPENSE_CATEGORIES = [
+    'Proveedores y Mercadería',
+    'Servicios (Luz, Agua, Internet)',
+    'Alquiler',
+    'Mantenimiento y Reparaciones',
+    'Limpieza y Artículos',
+    'Retiro de Ganancias',
+    'Sueldos y Adelantos',
+    'Varios'
+];
+
 // Datos iniciales de Almacén Los Romero
 const SEED_DATA = {
     config: {
@@ -204,7 +216,8 @@ const SEED_DATA = {
     ],
     sales: [],
     expenses: [],
-    shifts: []
+    shifts: [],
+    expenseCategories: [...DEFAULT_EXPENSE_CATEGORIES]
 };
 
 class Store {
@@ -295,6 +308,9 @@ class Store {
         }
         if (!Array.isArray(parsed.categories) || parsed.categories.length === 0) {
             parsed.categories = [...DEFAULT_CATEGORIES];
+        }
+        if (!Array.isArray(parsed.expenseCategories) || parsed.expenseCategories.length === 0) {
+            parsed.expenseCategories = [...DEFAULT_EXPENSE_CATEGORIES];
         }
         if (!Array.isArray(parsed.sales)) parsed.sales = [];
         if (!Array.isArray(parsed.expenses)) parsed.expenses = [];
@@ -693,6 +709,61 @@ class Store {
     }
 
     // ==========================================
+    // GESTIÓN DE CATEGORÍAS (PRODUCTOS Y GASTOS)
+    // ==========================================
+    getCategories() {
+        if (!Array.isArray(this.data.categories) || this.data.categories.length === 0) {
+            this.data.categories = [...DEFAULT_CATEGORIES];
+        }
+        return this.data.categories;
+    }
+
+    addCategory(name) {
+        const clean = (name || '').trim();
+        if (!clean) throw new Error('El nombre de la categoría no puede estar vacío');
+        if (!Array.isArray(this.data.categories)) this.data.categories = [...DEFAULT_CATEGORIES];
+        if (this.data.categories.some(c => c.toLowerCase() === clean.toLowerCase())) {
+            throw new Error(`La categoría "${clean}" ya existe`);
+        }
+        this.data.categories.push(clean);
+        this.saveData();
+        return this.data.categories;
+    }
+
+    deleteCategory(name) {
+        if (!Array.isArray(this.data.categories)) this.data.categories = [...DEFAULT_CATEGORIES];
+        this.data.categories = this.data.categories.filter(c => c.toLowerCase() !== name.toLowerCase());
+        this.saveData();
+        return this.data.categories;
+    }
+
+    getExpenseCategories() {
+        if (!Array.isArray(this.data.expenseCategories) || this.data.expenseCategories.length === 0) {
+            this.data.expenseCategories = [...DEFAULT_EXPENSE_CATEGORIES];
+        }
+        return this.data.expenseCategories;
+    }
+
+    addExpenseCategory(name) {
+        const clean = (name || '').trim();
+        if (!clean) throw new Error('El nombre de la categoría de gasto no puede estar vacío');
+        if (!Array.isArray(this.data.expenseCategories)) this.data.expenseCategories = [...DEFAULT_EXPENSE_CATEGORIES];
+        if (this.data.expenseCategories.some(c => c.toLowerCase() === clean.toLowerCase())) {
+            throw new Error(`La categoría de gasto "${clean}" ya existe`);
+        }
+        this.data.expenseCategories.push(clean);
+        this.saveData();
+        return this.data.expenseCategories;
+    }
+
+    deleteExpenseCategory(name) {
+        if (!Array.isArray(this.data.expenseCategories)) this.data.expenseCategories = [...DEFAULT_EXPENSE_CATEGORIES];
+        this.data.expenseCategories = this.data.expenseCategories.filter(c => c.toLowerCase() !== name.toLowerCase());
+        this.saveData();
+        return this.data.expenseCategories;
+    }
+
+    // ==========================================
     // GESTIÓN DE PRODUCTOS Y STOCK
     // ==========================================
     getProducts() {
@@ -805,14 +876,15 @@ class Store {
         const shift = this.data.shifts.find(s => s && s.id === shiftId);
         if (!shift) return null;
 
-        const sales = this.data.sales.filter(s => s && s.shiftId === shiftId);
+        const activeSales = this.data.sales.filter(s => s && s.shiftId === shiftId && s.status !== 'cancelled');
+        const allShiftSales = this.data.sales.filter(s => s && s.shiftId === shiftId);
         const expenses = this.data.expenses.filter(e => e && e.shiftId === shiftId);
 
         let totalCashSales = 0;
         let totalMPSales = 0;
         let totalSales = 0;
 
-        sales.forEach(s => {
+        activeSales.forEach(s => {
             const total = Number(s.total) || 0;
             totalSales += total;
             if (s.paymentMethod === 'efectivo') {
@@ -835,14 +907,14 @@ class Store {
 
         return {
             shift,
-            salesCount: sales.length,
+            salesCount: activeSales.length,
             totalSales,
             totalCashSales,
             totalMPSales,
             totalExpensesCash,
             initialCash,
             expectedCash,
-            sales,
+            sales: allShiftSales,
             expenses
         };
     }
@@ -943,6 +1015,28 @@ class Store {
         return this.data.sales.filter(filterFn);
     }
 
+    cancelSale(saleId, cancelReason = 'Cancelación solicitada por el cliente') {
+        if (!Array.isArray(this.data.sales)) this.data.sales = [];
+        const sale = this.data.sales.find(s => s && s.id === saleId);
+        if (!sale) throw new Error('Venta no encontrada.');
+        if (sale.status === 'cancelled') throw new Error('Esta venta ya fue anulada previamente.');
+
+        // Devolver stock de cada artículo vendido
+        if (Array.isArray(sale.items)) {
+            sale.items.forEach(it => {
+                const qty = Number(it.quantity) || 1;
+                this.updateStock(it.productId, qty);
+            });
+        }
+
+        sale.status = 'cancelled';
+        sale.cancelledAt = new Date().toISOString();
+        sale.cancelReason = cancelReason;
+
+        this.saveData();
+        return sale;
+    }
+
     // ==========================================
     // GASTOS DE SALIDA (SALIDAS DE CAJA)
     // ==========================================
@@ -1001,6 +1095,8 @@ class Store {
             return d >= startDate && d <= endDate;
         });
 
+        const activeSalesInPeriod = salesInPeriod.filter(s => s && s.status !== 'cancelled');
+
         const expensesInPeriod = this.data.expenses.filter(e => {
             const d = new Date(e.date);
             return d >= startDate && d <= endDate;
@@ -1011,7 +1107,7 @@ class Store {
         let totalMercadoPago = 0;
         let totalCost = 0;
 
-        salesInPeriod.forEach(s => {
+        activeSalesInPeriod.forEach(s => {
             totalSales += Number(s.total) || 0;
             if (s.paymentMethod === 'efectivo') {
                 totalCash += Number(s.total) || 0;
@@ -1044,7 +1140,7 @@ class Store {
             period,
             startDate,
             endDate,
-            salesCount: salesInPeriod.length,
+            salesCount: activeSalesInPeriod.length,
             expensesCount: expensesInPeriod.length,
             totalSales,
             totalCash,

@@ -185,6 +185,10 @@ class ShiftsController {
         }
 
         this.expenseShiftInfo.textContent = `Turno: ${session.user.name} (${Utils.formatTime(activeShift.openedAt)})`;
+        if (this.expenseCategorySelect) {
+            const expCategories = window.appStore.getExpenseCategories();
+            this.expenseCategorySelect.innerHTML = expCategories.map(c => `<option value="${c}">${c}</option>`).join('');
+        }
         this.expenseAmountInput.value = '';
         this.expenseDescriptionInput.value = '';
         this.expenseModal.classList.remove('hidden');

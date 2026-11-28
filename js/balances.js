@@ -245,8 +245,16 @@ class BalancesController {
 
             const itemsSummary = s.items.map(it => `${it.quantity}x ${it.name}`).join(', ');
 
+            let totalDisplay = `<span class="font-black text-slate-900">${Utils.formatCurrency(s.total)}</span>`;
+            if (s.status === 'cancelled') {
+                totalDisplay = `
+                    <span class="font-bold text-slate-400 line-through block">${Utils.formatCurrency(s.total)}</span>
+                    <span class="text-[10px] font-black text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200 inline-block mt-0.5">ANULADA</span>
+                `;
+            }
+
             return `
-                <tr class="hover:bg-slate-50 transition-colors border-b border-slate-100 text-sm">
+                <tr class="hover:bg-slate-50 transition-colors border-b border-slate-100 text-sm ${s.status === 'cancelled' ? 'opacity-60 bg-slate-50/50' : ''}">
                     <td class="py-3 px-4 text-xs text-slate-500 whitespace-nowrap">
                         ${Utils.formatDateTime(s.date)}
                     </td>
@@ -264,13 +272,21 @@ class BalancesController {
                     <td class="py-3 px-4 text-center">
                         ${paymentBadge}
                     </td>
-                    <td class="py-3 px-4 text-right font-black text-slate-900">
-                        ${Utils.formatCurrency(s.total)}
+                    <td class="py-3 px-4 text-right">
+                        ${totalDisplay}
                     </td>
                     <td class="py-3 px-4 text-right">
-                        <button class="px-2 py-1 text-xs rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold btn-reprint-sale" data-id="${s.id}">
-                            Ticket
-                        </button>
+                        <div class="flex items-center justify-end gap-1.5">
+                            <button class="px-2 py-1 text-xs rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold btn-reprint-sale" data-id="${s.id}">
+                                Ticket
+                            </button>
+                            ${s.status === 'cancelled'
+                                ? `<span class="text-[10px] text-rose-500 font-semibold italic">Devuelto</span>`
+                                : `<button class="px-2 py-1 text-xs rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold border border-rose-200 btn-cancel-sale" data-id="${s.id}" title="Anular venta y reponer stock al inventario">
+                                    ✕ Anular
+                                </button>`
+                            }
+                        </div>
                     </td>
                 </tr>
             `;
@@ -280,6 +296,30 @@ class BalancesController {
             btn.addEventListener('click', () => {
                 const sale = this.currentMetrics.sales.find(s => s.id === btn.dataset.id);
                 if (sale) Utils.printSaleTicket(sale);
+            });
+        });
+
+        this.salesTableBody.querySelectorAll('.btn-cancel-sale').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const saleId = btn.dataset.id;
+                const sale = window.appStore.getSales().find(s => s.id === saleId);
+                if (!sale) return;
+
+                const confirmCancel = confirm(`¿Está seguro de anular la venta #${sale.id.slice(-6).toUpperCase()} por ${Utils.formatCurrency(sale.total)}?\n\nAcciones automáticas:\n✓ Se repondrá el stock de cada artículo vendido.\n✓ Se descontará del dinero en caja y de los balances del día.`);
+                if (!confirmCancel) return;
+
+                try {
+                    window.appStore.cancelSale(saleId);
+                    Utils.playSound('success');
+                    Utils.toast(`Venta #${sale.id.slice(-6).toUpperCase()} anulada. ¡Stock devuelto al inventario!`, 'success', 3500);
+                    this.render();
+                    window.posController?.render();
+                    window.inventoryController?.render();
+                    window.shiftsController?.renderHistory?.();
+                    window.appController?.refreshHeaderStats();
+                } catch (err) {
+                    Utils.toast(err.message || 'Error al anular venta', 'error');
+                }
             });
         });
     }

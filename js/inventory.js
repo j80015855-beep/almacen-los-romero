@@ -8,6 +8,7 @@ class InventoryController {
         this.selectedCategory = 'TODAS';
         this.filterLowStockOnly = false;
         this.editingProductId = null;
+        this.scannedProductFilterId = null;
 
         this.initElements();
         this.bindEvents();
@@ -23,6 +24,7 @@ class InventoryController {
         this.totalProductsBadge = document.getElementById('inv-total-products');
         this.totalValuationBadge = document.getElementById('inv-total-valuation');
         this.lowStockCountBadge = document.getElementById('inv-lowstock-count');
+        this.scannedBannerContainer = document.getElementById('inv-scanned-banner-container');
 
         // Modal de producto
         this.modal = document.getElementById('modal-product');
@@ -47,10 +49,85 @@ class InventoryController {
     bindEvents() {
         if (this.searchInput) {
             this.searchInput.addEventListener('input', (e) => {
+                this.scannedProductFilterId = null;
                 this.searchTerm = e.target.value.toLowerCase().trim();
                 this.renderTable();
             });
         }
+
+        // ========================================================
+        // DETECCIÓN GLOBAL DE ESCÁNER LÁSER EN LA SOLAPA DE STOCK
+        // ========================================================
+        let invScanBuffer = '';
+        let invLastCharTime = 0;
+
+        window.addEventListener('keydown', (e) => {
+            // Solo actuar si estamos en la vista de inventario
+            const invView = document.getElementById('view-inventory');
+            if (!invView || invView.classList.contains('hidden')) return;
+
+            // Si hay un modal abierto, no interceptar
+            const modalProduct = document.getElementById('modal-product');
+            if (modalProduct && !modalProduct.classList.contains('hidden')) return;
+
+            // Tecla Escape para salir del filtro de escáner
+            if (e.key === 'Escape' && this.scannedProductFilterId) {
+                this.clearScannedFilter();
+                return;
+            }
+
+            const now = Date.now();
+            const elapsed = now - invLastCharTime;
+            invLastCharTime = now;
+
+            const isTypingInSearch = document.activeElement === this.searchInput;
+            const maxInterval = isTypingInSearch ? 90 : 250;
+
+            if (elapsed > maxInterval) {
+                invScanBuffer = '';
+            }
+
+            if (e.key === 'Enter') {
+                const code = (invScanBuffer.trim() || (isTypingInSearch ? (this.searchInput.value || '').trim() : '')).trim();
+                if (code.length >= 3) {
+                    const product = window.appStore.getProductByBarcode(code) ||
+                                    window.appStore.getProducts().find(p => p.barcode && String(p.barcode).trim() === code);
+                    if (product) {
+                        e.preventDefault();
+                        e.stopPropagation();
+
+                        // 1. Limpiar cajón de búsqueda ("desaparece el código")
+                        if (this.searchInput) {
+                            this.searchInput.value = '';
+                            this.searchInput.blur();
+                        }
+                        this.searchTerm = '';
+
+                        // 2. Establecer filtro exclusivo al producto escaneado ("pero no el producto")
+                        // Al escanear uno nuevo, sustituye el anterior ("desaparece el producto cuando escaneo nuevamente")
+                        this.scannedProductFilterId = product.id;
+                        this.renderTable();
+
+                        Utils.playSound('beep');
+                        Utils.toast(`🔍 Producto localizado: ${product.name} (Stock: ${product.stock} un.)`, 'success', 2500);
+
+                        invScanBuffer = '';
+                        return;
+                    } else if (/^\d{4,}$/.test(code)) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        Utils.playSound('error');
+                        Utils.toast(`⚠️ Código de barras "${code}" no registrado en stock`, 'warning', 3500);
+                        if (this.searchInput) this.searchInput.value = '';
+                        invScanBuffer = '';
+                        return;
+                    }
+                }
+                invScanBuffer = '';
+            } else if (e.key.length === 1) {
+                invScanBuffer += e.key;
+            }
+        }, true);
 
         if (this.categoryFilter) {
             this.categoryFilter.addEventListener('change', (e) => {
@@ -127,9 +204,16 @@ class InventoryController {
         this.updateStats();
     }
 
+    clearScannedFilter() {
+        this.scannedProductFilterId = null;
+        this.searchTerm = '';
+        if (this.searchInput) this.searchInput.value = '';
+        this.renderTable();
+    }
+
     populateCategoryFilter() {
         if (!this.categoryFilter) return;
-        const categories = window.appStore.data.categories || [];
+        const categories = window.appStore.getCategories();
         this.categoryFilter.innerHTML = `
             <option value="TODAS">Todas las categorías</option>
             ${categories.map(c => `<option value="${c}">${c}</option>`).join('')}
@@ -139,7 +223,7 @@ class InventoryController {
 
     populateCategorySelectModal() {
         if (!this.fieldCategory) return;
-        const categories = window.appStore.data.categories || [];
+        const categories = window.appStore.getCategories();
         this.fieldCategory.innerHTML = categories.map(c => `<option value="${c}">${c}</option>`).join('');
     }
 
@@ -162,6 +246,14 @@ class InventoryController {
 
     getFilteredProducts() {
         const products = window.appStore.getProducts();
+
+        // Filtro exclusivo de producto escaneado con láser
+        if (this.scannedProductFilterId) {
+            const found = products.filter(p => p.id === this.scannedProductFilterId);
+            if (found.length > 0) return found;
+            this.scannedProductFilterId = null; // Si fue eliminado, limpiar filtro
+        }
+
         return products.filter(p => {
             const matchesCat = this.selectedCategory === 'TODAS' || p.category === this.selectedCategory;
             const isLow = p.stock <= (p.minStock || 5);
@@ -178,6 +270,36 @@ class InventoryController {
 
     renderTable() {
         if (!this.productsTableBody) return;
+
+        // Renderizar banner de producto escaneado si está activo
+        if (this.scannedBannerContainer) {
+            if (this.scannedProductFilterId) {
+                const p = window.appStore.getProductById(this.scannedProductFilterId);
+                this.scannedBannerContainer.innerHTML = `
+                    <div class="flex items-center justify-between p-3.5 bg-blue-50 border border-blue-200 rounded-2xl text-xs font-bold text-blue-900 shadow-sm mb-4">
+                        <div class="flex items-center gap-2.5">
+                            <span class="text-xl">🎯</span>
+                            <div>
+                                <span class="text-[11px] uppercase tracking-wider text-blue-600 block">Producto Escaneado con Láser:</span>
+                                <span class="text-sm font-black text-slate-900">${p ? p.name : 'Artículo'}</span>
+                                <span class="text-xs text-slate-500 font-normal"> (Cód: ${p?.barcode || 'S/C'})</span>
+                            </div>
+                        </div>
+                        <button id="btn-clear-scanned-filter" type="button" class="px-3.5 py-1.5 bg-white hover:bg-slate-100 text-blue-700 rounded-xl border border-blue-200 font-extrabold shadow-sm transition-all flex items-center gap-1.5 cursor-pointer">
+                            <span>✕ Ver catálogo completo (Esc)</span>
+                        </button>
+                    </div>
+                `;
+                this.scannedBannerContainer.classList.remove('hidden');
+                document.getElementById('btn-clear-scanned-filter')?.addEventListener('click', () => {
+                    this.clearScannedFilter();
+                });
+            } else {
+                this.scannedBannerContainer.innerHTML = '';
+                this.scannedBannerContainer.classList.add('hidden');
+            }
+        }
+
         const products = this.getFilteredProducts();
 
         if (products.length === 0) {

@@ -37,7 +37,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
     <!-- Logo Embebido -->
-    <script src="js/logo.js?v=2.0.1"></script>
+    <script src="js/logo.js?v=4.6.7"></script>
     <script>
         if (window.ALMACEN_LOGO) {
             const fav = document.querySelector('link[rel="icon"]');
@@ -118,6 +118,7 @@
 
             <div class="mt-4 pt-4 border-t border-slate-100 text-center text-xs text-slate-400">
                 <span>Seleccione su usuario e ingrese su PIN de acceso</span>
+                <div class="text-[11px] text-slate-400 font-semibold tracking-wider pt-2">software creado por <span class="font-bold text-slate-600">SKYNET</span>, VERSIÓN <span class="text-blue-600 font-bold">4.6.7</span></div>
             </div>
         </div>
     </div>
@@ -383,6 +384,9 @@
                         </button>
                     </div>
                 </div>
+
+                <!-- Banner de filtro cuando se escanea con lector láser -->
+                <div id="inv-scanned-banner-container" class="hidden"></div>
 
                 <!-- Tabla de Productos -->
                 <div class="bg-white rounded-2xl border border-slate-200 card-shadow overflow-hidden">
@@ -672,8 +676,8 @@
                                 </label>
                             </div>
 
-                            <!-- Respaldo Continuo en la Nube (Firebase / Google Cloud) -->
-                            <div class="mt-4 p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+                            <!-- Respaldo Continuo en la Nube (Invisible para usuario final) -->
+                            <div class="hidden mt-4 p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
                                 <div class="flex items-center justify-between">
                                     <label for="cfg-firebase-url" class="block text-xs font-bold text-slate-700 uppercase flex items-center gap-1.5">
                                         <span>☁️ Respaldo Continuo en la Nube</span>
@@ -774,9 +778,75 @@
 
                 </div>
 
+                <!-- ======================================================== -->
+                <!-- SECCIÓN: GESTIÓN DE CATEGORÍAS (PRODUCTOS Y GASTOS)       -->
+                <!-- ======================================================== -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 pt-2">
+                    
+                    <!-- Tarjeta Categorías de Productos -->
+                    <div class="lg:col-span-6 bg-white p-6 rounded-2xl border border-slate-200 card-shadow flex flex-col">
+                        <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
+                            <div class="flex items-center gap-3">
+                                <span class="text-2xl">🏷️</span>
+                                <div>
+                                    <h3 class="font-extrabold text-slate-900 text-base">Categorías de Productos</h3>
+                                    <p class="text-xs text-slate-500">Rubros del catálogo para organizar el inventario y ventas.</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Formulario para agregar categoría de producto -->
+                        <form id="form-add-category" class="flex gap-2 mb-4">
+                            <input type="text" id="input-new-category" placeholder="Nueva categoría (ej. Helados, Verdulería)..." required
+                                class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs outline-none focus:border-blue-600 font-medium">
+                            <button type="submit" class="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1 cursor-pointer">
+                                <span>+ Agregar</span>
+                            </button>
+                        </form>
+
+                        <!-- Lista de Categorías de Productos -->
+                        <div id="product-categories-list" class="flex flex-wrap gap-2 max-h-48 overflow-y-auto pr-1">
+                            <!-- Inyectado dinámicamente -->
+                        </div>
+                    </div>
+
+                    <!-- Tarjeta Categorías de Gastos de Caja -->
+                    <div class="lg:col-span-6 bg-white p-6 rounded-2xl border border-slate-200 card-shadow flex flex-col">
+                        <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
+                            <div class="flex items-center gap-3">
+                                <span class="text-2xl">💸</span>
+                                <div>
+                                    <h3 class="font-extrabold text-slate-900 text-base">Categorías de Gastos de Caja</h3>
+                                    <p class="text-xs text-slate-500">Motivos de egreso de caja (Proveedores, Servicios, etc.).</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Formulario para agregar categoría de gasto -->
+                        <form id="form-add-expense-category" class="flex gap-2 mb-4">
+                            <input type="text" id="input-new-expense-category" placeholder="Nuevo motivo de gasto (ej. Delivery, Hielo)..." required
+                                class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs outline-none focus:border-blue-600 font-medium">
+                            <button type="submit" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1 cursor-pointer">
+                                <span>+ Agregar</span>
+                            </button>
+                        </form>
+
+                        <!-- Lista de Categorías de Gastos -->
+                        <div id="expense-categories-list" class="flex flex-wrap gap-2 max-h-48 overflow-y-auto pr-1">
+                            <!-- Inyectado dinámicamente -->
+                        </div>
+                    </div>
+
+                </div>
+
             </section>
 
         </main>
+
+        <!-- PIE DE PÁGINA (FOOTER) -->
+        <footer class="mt-auto py-4 border-t border-slate-200 bg-white text-center text-xs text-slate-400 font-semibold tracking-wider">
+            software creado por <span class="font-bold text-slate-600">SKYNET</span>, VERSIÓN <span class="text-blue-600 font-bold">4.6.7</span>
+        </footer>
     </div>
 
 
@@ -1137,14 +1207,14 @@
     <!-- ======================================================== -->
     <!-- SCRIPTS DE LA APLICACIÓN                                 -->
     <!-- ======================================================== -->
-    <script src="js/store.js?v=2.0.1"></script>
-    <script src="js/utils.js?v=2.0.1"></script>
-    <script src="js/pos.js?v=2.0.1"></script>
-    <script src="js/inventory.js?v=2.0.1"></script>
-    <script src="js/shifts.js?v=2.0.1"></script>
-    <script src="js/balances.js?v=2.0.1"></script>
-    <script src="js/users.js?v=2.0.1"></script>
-    <script src="js/app.js?v=2.0.1"></script>
+    <script src="js/store.js?v=4.6.7"></script>
+    <script src="js/utils.js?v=4.6.7"></script>
+    <script src="js/pos.js?v=4.6.7"></script>
+    <script src="js/inventory.js?v=4.6.7"></script>
+    <script src="js/shifts.js?v=4.6.7"></script>
+    <script src="js/balances.js?v=4.6.7"></script>
+    <script src="js/users.js?v=4.6.7"></script>
+    <script src="js/app.js?v=4.6.7"></script>
 
 </body>
 </html>

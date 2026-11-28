@@ -266,7 +266,7 @@ class POSController {
 
     renderCategories() {
         if (!this.categoryPillsContainer) return;
-        const categories = ['TODAS', ...(window.appStore.data.categories || [])];
+        const categories = ['TODAS', ...(window.appStore.getCategories())];
 
         this.categoryPillsContainer.innerHTML = categories.map(cat => `
             <button class="px-3 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap transition-all duration-150 ${
