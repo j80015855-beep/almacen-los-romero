@@ -255,61 +255,68 @@ class Store {
         }
     }
 
+    sanitizeData(raw) {
+        let parsed = (raw && typeof raw === 'object') ? raw : {};
+
+        if (!parsed.config || typeof parsed.config !== 'object') {
+            parsed.config = { ...SEED_DATA.config };
+        }
+        if (!parsed.config.kioskName || parsed.config.kioskName === 'Quiosco & Drugstore El Paso' || parsed.config.kioskName === 'Quiosco') {
+            parsed.config.kioskName = 'Almacén Los Romero';
+        }
+        if (!parsed.config.ownerName || parsed.config.ownerName === 'Dueño') {
+            parsed.config.ownerName = 'Gabriel';
+        }
+        if (!parsed.config.ticketMessage || parsed.config.ticketMessage.includes('Conserve este comprobante')) {
+            parsed.config.ticketMessage = '¡Gracias por su compra en Almacén Los Romero! Vuelva pronto.';
+        }
+        if (!parsed.config.logoUrl) {
+            parsed.config.logoUrl = (typeof window !== 'undefined' && window.ALMACEN_LOGO) ? window.ALMACEN_LOGO : 'assets/logo.jpg';
+        }
+        if (parsed.config.autoDownloadOnClose === undefined) parsed.config.autoDownloadOnClose = false;
+        parsed.config.firebaseUrl = 'https://almacen-los-romero-325ea-default-rtdb.firebaseio.com/';
+
+        if (!Array.isArray(parsed.users) || parsed.users.length === 0) {
+            parsed.users = JSON.parse(JSON.stringify(SEED_DATA.users));
+        } else {
+            const owner = parsed.users.find(u => u && u.role === 'owner');
+            if (owner) {
+                if (!owner.name || owner.name === 'Dueño (Administrador)' || owner.name === 'Dueño') {
+                    owner.name = 'Gabriel';
+                }
+                if (!owner.username || owner.username === 'admin') {
+                    owner.username = 'Gabriel';
+                }
+            }
+        }
+
+        if (!Array.isArray(parsed.products) || parsed.products.length === 0) {
+            parsed.products = JSON.parse(JSON.stringify(SEED_DATA.products));
+        }
+        if (!Array.isArray(parsed.categories) || parsed.categories.length === 0) {
+            parsed.categories = [...DEFAULT_CATEGORIES];
+        }
+        if (!Array.isArray(parsed.sales)) parsed.sales = [];
+        if (!Array.isArray(parsed.expenses)) parsed.expenses = [];
+        if (!Array.isArray(parsed.shifts)) parsed.shifts = [];
+
+        return parsed;
+    }
+
     loadData() {
         try {
             const raw = localStorage.getItem(STORAGE_KEY);
             if (!raw) {
-                const fresh = JSON.parse(JSON.stringify(SEED_DATA));
+                const fresh = this.sanitizeData(JSON.parse(JSON.stringify(SEED_DATA)));
                 localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
                 return fresh;
             }
             const parsed = JSON.parse(raw);
-            if (!parsed || typeof parsed !== 'object') {
-                const fresh = JSON.parse(JSON.stringify(SEED_DATA));
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
-                return fresh;
-            }
-
-            // Validar que existan todas las ramas
-            if (!parsed.config) parsed.config = { ...SEED_DATA.config };
-            if (!parsed.config.kioskName || parsed.config.kioskName === 'Quiosco & Drugstore El Paso' || parsed.config.kioskName === 'Quiosco') {
-                parsed.config.kioskName = 'Almacén Los Romero';
-            }
-            if (!parsed.config.ownerName || parsed.config.ownerName === 'Dueño') {
-                parsed.config.ownerName = 'Gabriel';
-            }
-            if (!parsed.config.ticketMessage || parsed.config.ticketMessage.includes('Conserve este comprobante')) {
-                parsed.config.ticketMessage = '¡Gracias por su compra en Almacén Los Romero! Vuelva pronto.';
-            }
-            if (!parsed.config.logoUrl) parsed.config.logoUrl = 'assets/logo.jpg';
-            if (parsed.config.autoDownloadOnClose === undefined) parsed.config.autoDownloadOnClose = false;
-            parsed.config.firebaseUrl = 'https://almacen-los-romero-325ea-default-rtdb.firebaseio.com/';
-
-            if (!parsed.users || parsed.users.length === 0) {
-                parsed.users = JSON.parse(JSON.stringify(SEED_DATA.users));
-            } else {
-                // Asegurar que el usuario administrador sea Gabriel
-                const owner = parsed.users.find(u => u.role === 'owner');
-                if (owner) {
-                    if (!owner.name || owner.name === 'Dueño (Administrador)' || owner.name === 'Dueño') {
-                        owner.name = 'Gabriel';
-                    }
-                    if (!owner.username || owner.username === 'admin') {
-                        owner.username = 'Gabriel';
-                    }
-                }
-            }
-
-            if (!parsed.products || parsed.products.length === 0) parsed.products = [...SEED_DATA.products];
-            if (!parsed.sales) parsed.sales = [];
-            if (!parsed.expenses) parsed.expenses = [];
-            if (!parsed.shifts) parsed.shifts = [];
-            if (!parsed.categories || parsed.categories.length === 0) parsed.categories = [...DEFAULT_CATEGORIES];
-
-            return parsed;
+            const sanitized = this.sanitizeData(parsed);
+            return sanitized;
         } catch (e) {
             console.error('Error cargando datos de localStorage, restaurando predeterminados:', e);
-            const fresh = JSON.parse(JSON.stringify(SEED_DATA));
+            const fresh = this.sanitizeData(JSON.parse(JSON.stringify(SEED_DATA)));
             localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
             return fresh;
         }
@@ -393,9 +400,7 @@ class Store {
                     const isLocalClean = !this.data.sales || this.data.sales.length === 0;
                     if (cloudTime > localTime || (isLocalClean && (cloudJson.data.sales?.length > 0 || cloudJson.data.products?.length > (this.data.products?.length || 0)))) {
                         console.log('Descargando datos más recientes desde la nube...');
-                        this.data = cloudJson.data;
-                        if (!this.data.config) this.data.config = {};
-                        this.data.config.firebaseUrl = firebaseUrl;
+                        this.data = this.sanitizeData(cloudJson.data);
                         localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
                         this.notify();
                         window.posController?.render?.();
@@ -488,10 +493,7 @@ class Store {
         }
 
         const restoredData = json.data || json;
-        if (!restoredData.config) restoredData.config = {};
-        if (!restoredData.config.firebaseUrl) restoredData.config.firebaseUrl = firebaseUrl;
-
-        this.data = restoredData;
+        this.data = this.sanitizeData(restoredData);
         this.saveData(this.data);
         return true;
     }
@@ -766,14 +768,16 @@ class Store {
     // GESTIÓN DE TURNOS Y CIERRES DE CAJA
     // ==========================================
     getActiveShift(userId = null) {
+        if (!Array.isArray(this.data.shifts)) this.data.shifts = [];
         // Busca si hay un turno abierto
         if (userId) {
-            return this.data.shifts.find(s => s.status === 'open' && s.userId === userId) || null;
+            return this.data.shifts.find(s => s && s.status === 'open' && s.userId === userId) || null;
         }
-        return this.data.shifts.find(s => s.status === 'open') || null;
+        return this.data.shifts.find(s => s && s.status === 'open') || null;
     }
 
     openShift(userId, userName, initialCash = 0) {
+        if (!Array.isArray(this.data.shifts)) this.data.shifts = [];
         const existing = this.getActiveShift(userId);
         if (existing) return existing;
 
@@ -784,7 +788,7 @@ class Store {
             openedAt: new Date().toISOString(),
             closedAt: null,
             status: 'open',
-            initialCash: Number(initialCash) || 0,
+            initialCash: Math.max(0, Number(initialCash) || 0),
             notes: '',
             closingData: null
         };
@@ -795,11 +799,14 @@ class Store {
     }
 
     getShiftSummary(shiftId) {
-        const shift = this.data.shifts.find(s => s.id === shiftId);
+        if (!Array.isArray(this.data.shifts)) this.data.shifts = [];
+        if (!Array.isArray(this.data.sales)) this.data.sales = [];
+        if (!Array.isArray(this.data.expenses)) this.data.expenses = [];
+        const shift = this.data.shifts.find(s => s && s.id === shiftId);
         if (!shift) return null;
 
-        const sales = this.data.sales.filter(s => s.shiftId === shiftId);
-        const expenses = this.data.expenses.filter(e => e.shiftId === shiftId);
+        const sales = this.data.sales.filter(s => s && s.shiftId === shiftId);
+        const expenses = this.data.expenses.filter(e => e && e.shiftId === shiftId);
 
         let totalCashSales = 0;
         let totalMPSales = 0;
@@ -841,7 +848,8 @@ class Store {
     }
 
     closeShift(shiftId, actualCashCounted, notes = '') {
-        const shift = this.data.shifts.find(s => s.id === shiftId);
+        if (!Array.isArray(this.data.shifts)) this.data.shifts = [];
+        const shift = this.data.shifts.find(s => s && s.id === shiftId);
         if (!shift) throw new Error('Turno no encontrado.');
 
         const summary = this.getShiftSummary(shiftId);
@@ -880,6 +888,7 @@ class Store {
     }
 
     getShifts() {
+        if (!Array.isArray(this.data.shifts)) this.data.shifts = [];
         return this.data.shifts;
     }
 
@@ -887,6 +896,7 @@ class Store {
     // VENTAS Y PUNTO DE VENTA (POS)
     // ==========================================
     recordSale(saleData) {
+        if (!Array.isArray(this.data.sales)) this.data.sales = [];
         // Verificar stock de cada producto
         for (const item of saleData.items) {
             const product = this.getProductById(item.productId);
@@ -928,6 +938,7 @@ class Store {
     }
 
     getSales(filterFn = null) {
+        if (!Array.isArray(this.data.sales)) this.data.sales = [];
         if (!filterFn) return this.data.sales;
         return this.data.sales.filter(filterFn);
     }
@@ -936,6 +947,7 @@ class Store {
     // GASTOS DE SALIDA (SALIDAS DE CAJA)
     // ==========================================
     recordExpense(expenseData) {
+        if (!Array.isArray(this.data.expenses)) this.data.expenses = [];
         const newExpense = {
             id: 'exp_' + Date.now(),
             shiftId: expenseData.shiftId || null,
@@ -951,6 +963,13 @@ class Store {
         this.data.expenses.unshift(newExpense);
         this.saveData();
         return newExpense;
+    }
+
+    getExpenses(filterFn = null) {
+        if (!Array.isArray(this.data.expenses)) this.data.expenses = [];
+        if (!filterFn) return this.data.expenses;
+        return this.data.expenses.filter(filterFn);
+    }
     }
 
     getExpenses(filterFn = null) {

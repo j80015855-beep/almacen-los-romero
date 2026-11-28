@@ -12,6 +12,8 @@ class ShiftsController {
         // Modal Apertura de Turno
         this.openShiftModal = document.getElementById('modal-open-shift');
         this.openShiftForm = document.getElementById('form-open-shift');
+        this.openShiftCloseBtn = document.getElementById('modal-open-shift-close');
+        this.openShiftSubmitBtn = document.getElementById('btn-open-shift-submit');
         this.openShiftUserSpan = document.getElementById('open-shift-user-name');
         this.initialCashInput = document.getElementById('open-shift-initial-cash');
 
@@ -54,20 +56,48 @@ class ShiftsController {
     }
 
     bindEvents() {
-        // Apertura de turno submit
-        if (this.openShiftForm) {
-            this.openShiftForm.addEventListener('submit', (e) => {
+        // Apertura de turno submit y click
+        const handleOpenShift = (e) => {
+            if (e) {
                 e.preventDefault();
+                e.stopPropagation();
+            }
+            try {
                 const session = window.appStore.currentSession;
-                if (!session || !session.user) return;
+                const user = (session && session.user)
+                    ? session.user
+                    : (window.appStore.getUsers().find(u => u.role === 'owner') || { id: 'usr_owner', name: 'Gabriel' });
 
-                const initialCash = parseFloat(this.initialCashInput.value) || 0;
-                window.appStore.openShift(session.user.id, session.user.name, initialCash);
-                
-                Utils.toast(`¡Turno abierto con fondo de ${Utils.formatCurrency(initialCash)}!`, 'success');
-                this.openShiftModal.classList.add('hidden');
-                window.appController?.refreshHeaderStats();
-                window.posController?.render();
+                const rawVal = this.initialCashInput ? this.initialCashInput.value : '5000';
+                const initialCash = Math.max(0, parseFloat(rawVal) || 0);
+
+                window.appStore.openShift(user.id, user.name, initialCash);
+
+                Utils.toast(`¡Caja abierta con fondo de ${Utils.formatCurrency(initialCash)}!`, 'success');
+                if (this.openShiftModal) {
+                    this.openShiftModal.classList.add('hidden');
+                }
+                window.appController?.refreshHeaderStats?.();
+                window.posController?.render?.();
+            } catch (err) {
+                console.error('Error al abrir turno:', err);
+                if (this.openShiftModal) {
+                    this.openShiftModal.classList.add('hidden');
+                }
+            }
+        };
+
+        if (this.openShiftForm) {
+            this.openShiftForm.addEventListener('submit', handleOpenShift);
+        }
+        if (this.openShiftSubmitBtn) {
+            this.openShiftSubmitBtn.addEventListener('click', (e) => {
+                handleOpenShift(e);
+            });
+        }
+        if (this.openShiftCloseBtn) {
+            this.openShiftCloseBtn.addEventListener('click', () => {
+                if (this.openShiftModal) this.openShiftModal.classList.add('hidden');
             });
         }
 
